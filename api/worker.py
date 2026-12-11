@@ -33,7 +33,7 @@ def process(c, case):
     docs = c.execute("SELECT id, path FROM documents WHERE case_id = %s ORDER BY id", (case["id"],)).fetchall()
     rules = c.execute("SELECT rules FROM policy WHERE id = 1").fetchone()["rules"]
     applicant = {"name": case["applicant_name"], "employer": case["declared_employer"],
-                 "proposed_emi": float(case["proposed_emi"])}
+                 "proposed_emi": float(case["proposed_emi"]), "income_type": case.get("income_type")}
     steps = []
     try:
         state, steps = run_pipeline([{"doc_id": d["id"], "path": d["path"]} for d in docs], applicant, rules,

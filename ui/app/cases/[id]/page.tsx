@@ -25,9 +25,10 @@ const TABS = ["Analysis", "Transactions", "Memo", "Activity"] as const;
 type Focus = { key?: string; tx?: number; label: string } | null;
 // which transaction categories sit behind a metric or flag (mirrors METRIC_CATEGORIES in api/main.py)
 const FOCUS_CATEGORIES: Record<string, string[]> = {
-  monthly_income: ["salary"], obligations: ["emi"], emi_total: ["emi"], bounces: ["bounce"], betting_total: ["betting"],
+  monthly_income: ["salary", "business_credit", "upi_in", "cash_deposit", "transfer_in"], obligations: ["emi"], emi_total: ["emi"], bounces: ["bounce"], betting_total: ["betting"],
   cash_deposits_30d: ["cash_deposit"], bounce: ["bounce"], betting: ["betting"], cash_spike: ["cash_deposit"],
   new_loans: ["loan_disbursal"], uncategorised: ["unknown"], salary_gap: ["salary"], employer_mismatch: ["salary"],
+  income_estimated: ["business_credit", "upi_in", "cash_deposit", "transfer_in"], cash_heavy: ["cash_deposit"], uneven_turnover: ["business_credit", "upi_in", "cash_deposit"],
 };
 
 export default function CasePage() {
@@ -271,7 +272,8 @@ function Summary({ res }: { res: any }) {
   }
   const fails = res.checks.filter((x: any) => x.status === "fail").map((x: any) => x.label.toLowerCase());
   const serious = res.flags.filter((f: any) => f.severity !== "low").map((f: any) => f.message.toLowerCase());
-  const text = `The applicant's median salary credit is ${inr(m.monthly_income.value)} a month, with ${inr(m.obligations.value)} in existing EMIs. ` +
+  const se = m.income_type?.value === "self_employed";
+  const text = `${se ? "The applicant is self-employed; estimated monthly income, from business credits, is" : "The applicant's median salary credit is"} ${inr(m.monthly_income.value)} a month, with ${inr(m.obligations.value)} in existing EMIs. ` +
     `The proposed EMI of ${inr(m.proposed_emi.value)} puts FOIR at ${pct(m.foir.value)}. ` +
     (fails.length ? `Policy checks that fail: ${fails.join(", ")}. ` : "All policy checks pass. ") +
     (serious.length ? `Needs attention: ${serious.slice(0, 3).join("; ")}.` : "No serious red flags.");

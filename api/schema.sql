@@ -93,3 +93,6 @@ CREATE TABLE IF NOT EXISTS policy_chunks (
   text text NOT NULL,
   embedding vector
 );
+
+-- how the applicant earns: salaried, self_employed, or null to read it from the statement
+ALTER TABLE cases ADD COLUMN IF NOT EXISTS income_type text CHECK (income_type IN ('salaried', 'self_employed'));

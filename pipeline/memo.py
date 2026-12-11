@@ -26,7 +26,7 @@ def pct(x):
     return "—" if x is None else f"{x * 100:.1f}%"
 
 
-MONEY_KEYS = {"monthly_income", "emi_total", "bureau_emi_total", "obligations", "proposed_emi", "abb",
+MONEY_KEYS = {"monthly_income", "monthly_turnover", "emi_total", "bureau_emi_total", "obligations", "proposed_emi", "abb",
               "betting_total", "cash_deposits_30d"}
 
 
@@ -35,7 +35,7 @@ def _fmt(key, value):
         return value
     if key in MONEY_KEYS:
         return inr(value)
-    if key == "foir":
+    if key in ("foir", "cash_share_of_credits", "income_factor"):
         return pct(value)
     return value
 
@@ -44,11 +44,21 @@ def _v(m, k):
     return m.get(k, {}).get("value")
 
 
+def _income_lines(m):
+    by_month = m["monthly_income"].get("detail", {}).get("by_month", {})
+    if _v(m, "income_type") == "self_employed":
+        return ([f"Self-employed. Estimated monthly income: {inr(_v(m, 'monthly_income'))} "
+                 f"({pct(_v(m, 'income_factor'))} of median monthly business credits, {inr(_v(m, 'monthly_turnover'))})",
+                 f"Cash deposits are {pct(_v(m, 'cash_share_of_credits'))} of business credits"] +
+                [f"Business credits {k}: {inr(v)}" for k, v in by_month.items()])
+    return ([f"Monthly income (median salary credit): {inr(_v(m, 'monthly_income'))}"] +
+            [f"{k}: {inr(v)}" for k, v in by_month.items()])
+
+
 def sections(applicant, m, checks, flags):
     s = [
         ("Applicant", [f"Name: {applicant.get('name')}", f"Declared employer: {applicant.get('employer') or '—'}"]),
-        ("Income", [f"Monthly income (median salary credit): {inr(_v(m, 'monthly_income'))}"] +
-         [f"{k}: {inr(v)}" for k, v in m["monthly_income"].get("detail", {}).get("by_month", {}).items()]),
+        ("Income", _income_lines(m)),
         ("Obligations", [f"EMIs seen in statements: {inr(_v(m, 'emi_total'))}",
                          f"Active EMIs in bureau report: {inr(_v(m, 'bureau_emi_total'))}",
                          f"Obligations used: {inr(_v(m, 'obligations'))}"] +
@@ -80,6 +90,9 @@ def _allowed_numbers(m, checks):
             nums.add(l["amount"])
     if _v(m, "foir") is not None:
         nums.update({round(_v(m, "foir") * 100, 1), round(_v(m, "foir") * 100), round(_v(m, "foir"), 2)})
+    for k in ("income_factor", "cash_share_of_credits"):
+        if _v(m, k) is not None:
+            nums.update({round(_v(m, k) * 100, 1), round(_v(m, k) * 100)})
     for c in checks:
         if isinstance(c["threshold"], (int, float)):
             nums.update({c["threshold"], c["threshold"] * 100})

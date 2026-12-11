@@ -25,6 +25,7 @@ MAX_FILE_MB, MAX_FILES = 20, 10
 SESSION_HOURS = int(os.getenv("SESSION_HOURS", "12"))
 COOKIE_SECURE = os.getenv("COOKIE_SECURE", "0") == "1"
 OVERRIDABLE = {"monthly_income", "obligations", "proposed_emi"}
+INCOME_TYPES = {"salaried", "self_employed"}  # anything else means "read it from the statement"
 
 app = FastAPI(title="Loan file-prep API")
 _login_attempts = defaultdict(list)
@@ -170,12 +171,14 @@ def demo_reset(u=Depends(current_user)):
 
 @app.post("/analyze")
 async def analyze_files(files: list[UploadFile] = File(...), name: str = Form(""), employer: str = Form(""),
-                        emi: float = Form(0), password: str = Form(""), u=Depends(current_user)):
+                        emi: float = Form(0), password: str = Form(""), income_type: str = Form(""),
+                        u=Depends(current_user)):
     """One-shot, nothing stored: the same function the hosted Try it page runs."""
     from pipeline.analyze import BadInput, analyze
     try:
         return analyze([(f.filename or "file.pdf", await f.read()) for f in files],
-                       {"name": name.strip()[:120], "employer": employer.strip()[:120], "proposed_emi": max(0.0, min(emi, 1e7))},
+                       {"name": name.strip()[:120], "employer": employer.strip()[:120], "proposed_emi": max(0.0, min(emi, 1e7)),
+                        "income_type": income_type if income_type in INCOME_TYPES else None},
                        password or None)
     except BadInput as e:
         raise HTTPException(400, str(e))
@@ -185,6 +188,7 @@ async def analyze_files(files: list[UploadFile] = File(...), name: str = Form(""
 async def create_case(applicant_name: str = Form(..., min_length=2, max_length=120),
                       declared_employer: str = Form("", max_length=120),
                       proposed_emi: float = Form(..., ge=0, le=10_000_000),
+                      income_type: str = Form(""),
                       pdf_password: str = Form(""),
                       files: list[UploadFile] = File(...), u=Depends(current_user)):
     if not 1 <= len(files) <= MAX_FILES:
@@ -199,9 +203,10 @@ async def create_case(applicant_name: str = Form(..., min_length=2, max_length=1
         blobs.append((os.path.basename(f.filename or "document.pdf"), data))
 
     with db.connect() as c:
-        case_id = c.execute("INSERT INTO cases (applicant_name, declared_employer, proposed_emi, status, created_by) "
-                            "VALUES (%s, %s, %s, 'uploading', %s) RETURNING id",
-                            (applicant_name.strip(), declared_employer.strip() or None, proposed_emi, u["id"])).fetchone()["id"]
+        case_id = c.execute("INSERT INTO cases (applicant_name, declared_employer, proposed_emi, income_type, status, created_by) "
+                            "VALUES (%s, %s, %s, %s, 'uploading', %s) RETURNING id",
+                            (applicant_name.strip(), declared_employer.strip() or None, proposed_emi,
+                             income_type if income_type in INCOME_TYPES else None, u["id"])).fetchone()["id"]
         folder = db.DATA_DIR / "files" / str(case_id)
         folder.mkdir(parents=True, exist_ok=True)
         try:
@@ -366,7 +371,9 @@ def document_file(doc_id: int, u=Depends(current_user)):
                         headers={"Content-Disposition": "inline", "Cache-Control": "private, no-store"})
 
 
-METRIC_CATEGORIES = {"monthly_income": ["salary"], "obligations": ["emi"], "emi_total": ["emi"], "bounces": ["bounce"],
+BUSINESS = ["business_credit", "upi_in", "cash_deposit", "transfer_in"]  # credits counted as self-employed turnover
+METRIC_CATEGORIES = {"monthly_income": ["salary"] + BUSINESS, "income_estimated": BUSINESS, "cash_heavy": ["cash_deposit"],
+                     "uneven_turnover": BUSINESS, "obligations": ["emi"], "emi_total": ["emi"], "bounces": ["bounce"],
                      "betting_total": ["betting"], "cash_deposits_30d": ["cash_deposit"], "bounce": ["bounce"],
                      "betting": ["betting"], "cash_spike": ["cash_deposit"], "new_loans": ["loan_disbursal"],
                      "uncategorised": ["unknown"], "no_salary": [], "salary_gap": ["salary"],

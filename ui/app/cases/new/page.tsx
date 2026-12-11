@@ -53,9 +53,18 @@ function NewCaseForm() {
           <input name="proposed_emi" type="number" min={0} step={1} required />
         </label>
       </div>
-      <label className="field">Declared employer
-        <input name="declared_employer" maxLength={120} />
-      </label>
+      <div className="row" style={{ alignItems: "stretch" }}>
+        <label className="field" style={{ flex: 2 }}>Declared employer or business
+          <input name="declared_employer" maxLength={120} />
+        </label>
+        <label className="field" style={{ flex: 1 }}>How the applicant earns
+          <select name="income_type" defaultValue="">
+            <option value="">Read it from the statement</option>
+            <option value="salaried">Salaried</option>
+            <option value="self_employed">Self-employed</option>
+          </select>
+        </label>
+      </div>
       <div className={`dropzone ${over ? "over" : ""}`}
            onDragOver={(e) => { e.preventDefault(); setOver(true); }}
            onDragLeave={() => setOver(false)}

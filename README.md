@@ -60,6 +60,7 @@ Without a model, everything works in rules-only mode; the memo has no written su
     .venv/bin/python -m pytest -q tests
     .venv/bin/python -m evals.run --n 30          # add --llm to include the language model
     .venv/bin/python -m evals.run --n 30 --scan   # every PDF turned into an image-only scan first, so OCR runs
+    .venv/bin/python -m evals.run --n 30 --self-employed 0.5   # half the cases are self-employed business accounts
     .venv/bin/python -m evals.llm_check           # one tiny request; explains why a hosted model fails
 
 Latest 30-case run with a hosted free model on: every field at 100% accuracy and every flag at 100% precision
@@ -68,6 +69,12 @@ Rules-only takes about 70 ms per case. On image-only scans (OCR on) the same 30 
 and flag, at about 4 s per case; the tamper flag isn't scored there, since a scan has no producer or dates. That run
 caught and fixed three OCR bugs (a bureau table split across lines hid late payments, "Iyer" read as "lyer" raised a
 false name mismatch, and OCR ran twice per document); see `WHAT_BROKE.md`. CI runs a 10-case scan eval on every push.
+
+With half the cases self-employed (14 of 30), every field and flag is also at 100%, including the income type being
+worked out from the statement when it isn't declared. Their truth is the same income method applied to the generator's
+business credits, so this checks the code against its own rules; it does not show the 30% factor is right for real
+businesses. On scans, income, FOIR and flags hold; average balance missed once in 14 cases (0.03% off), where OCR dropped
+two rows, and the pipeline raised its balance-mismatch flag.
 
 The eval fails (exit 1) if any field drops below 95% accuracy or any flag below 90% precision or recall.
 CI runs both on every push (`.github/workflows/ci.yml`).
@@ -116,7 +123,10 @@ the memory for a 7B one. Free VMs change often (Oracle's Always Free needs a car
 - Salary slips and ITR or Form 16 are classified but not parsed.
 - OCR (Tesseract) reads scanned statements and flags them "Read by OCR", but it is only tested on synthetic scans.
   The hosted Try it page reads up to 3 scanned pages per run, to stay inside the function's time limit.
-- Income is modelled for salaried applicants from bank statements and a bureau report. There is no self-employed path.
+- Self-employed income is an estimate: a policy share (default 30%) of the median monthly business credits, with a
+  stricter FOIR limit (45%). It is not checked against ITR or GST returns, which are classified but not parsed, and the
+  30% factor is a placeholder each lender should set. Business credits are told apart from loans, refunds and own-account
+  transfers by narration rules, so unusual narrations can slip in or out.
 - The hosted site is the static UI plus one Python function. RAG (pgvector policy quotes) and monitoring over real
   traffic need the full stack, which is not deployed to a cloud.
 - The real-statement run (`python -m evals.real`) has not been done yet; results will go in `WHAT_BROKE.md`.

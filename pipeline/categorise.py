@@ -5,7 +5,7 @@ import re
 from pipeline import llm
 
 LABELS = ["salary", "emi", "bounce", "betting", "loan_disbursal", "cash_deposit", "cash_withdrawal",
-          "upi_spend", "upi_in", "transfer_out", "transfer_in", "bill_payment", "other", "unknown"]
+          "upi_spend", "upi_in", "transfer_out", "transfer_in", "bill_payment", "business_credit", "refund", "own_transfer", "other", "unknown"]
 BETTING = ("DREAM11", "MPL", "MY11CIRCLE", "WINZO", "RUMMY", "POKER", "BET365", "STAKE")
 DIGITAL_LENDERS = ("KREDITBEE", "MONEYVIEW", "NAVI", "LAZYPAY", "SLICE", "FIBE", "CASHE", "MPOKKET", "TRUEBALANCE")
 SALARY = re.compile(r"(^|[^A-Z])SAL(ARY)?([^A-Z]|$)")
@@ -25,6 +25,12 @@ def rule_category(narration, debit, credit, employer=None):
         return "loan_disbursal"
     if credit and re.search(r"CASH DEP|BY CASH|CASH DEPOSIT", n):
         return "cash_deposit"
+    if credit and re.search(r"REFUND|REVERSAL|CASHBACK|\bREV\b", n):
+        return "refund"  # money coming back is not income
+    if credit and re.search(r"INVOICE|POS SETTLEMENT|PAYMENT RECEIVED|-PAYMENT\b", n):
+        return "business_credit"
+    if re.search(r"OWN A/?C|OWN ACCOUNT|SELF TRANSFER|TRF (FROM|TO) SELF", n):
+        return "own_transfer"
     if debit and re.search(r"\bATM\b|CASH WDL|ATW", n):
         return "cash_withdrawal"
     if re.search(r"\bUPI\b|^UPI/", n):

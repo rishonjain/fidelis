@@ -7,11 +7,12 @@ import { useScrollReveal, Words } from "@/components/motion";
 import { FLAG_LABELS, inr, pct, SEVERITY_TONE } from "@/lib/api";
 
 const SAMPLES = [
-  { label: "Clean file", note: "Priya Das · passes every check", ids: [21, 22], name: "Priya Das", employer: "Zenith Fintech", emi: "4800" },
-  { label: "File with a red flag", note: "Shreya Patel · the statement is in another name", ids: [23, 24], name: "Shreya Patel", employer: "Meridian Retail Pvt Ltd", emi: "20300" },
+  { label: "Clean file", note: "Priya Das · passes every check", urls: ["/demo/pdfs/21.pdf", "/demo/pdfs/22.pdf"], name: "Priya Das", employer: "Zenith Fintech", emi: "4800" },
+  { label: "File with a red flag", note: "Shreya Patel · the statement is in another name", urls: ["/demo/pdfs/23.pdf", "/demo/pdfs/24.pdf"], name: "Shreya Patel", employer: "Meridian Retail Pvt Ltd", emi: "20300" },
+  { label: "Self-employed file", note: "Aditya Reddy · no salary, income worked out from business credits", urls: ["/samples/self-employed-statement.pdf", "/samples/self-employed-bureau.pdf"], name: "Aditya Reddy", employer: "Reddy Enterprises", emi: "12900" },
 ];
-const MONEY = ["monthly_income", "emi_total", "abb", "betting_total", "cash_deposits_30d"];
-const LABELS: Record<string, string> = { monthly_income: "Monthly income", emi_total: "Existing EMIs", foir: "FOIR", abb: "Avg bank balance",
+const MONEY = ["monthly_income", "monthly_turnover", "emi_total", "abb", "betting_total", "cash_deposits_30d"];
+const LABELS: Record<string, string> = { monthly_income: "Monthly income", monthly_turnover: "Monthly business credits", emi_total: "Existing EMIs", foir: "FOIR", abb: "Avg bank balance",
   score: "Bureau score", bounces: "Bounces", betting_total: "Betting debits", cash_deposits_30d: "Cash deposits (30d)", enquiries_6m: "Enquiries (6m)", max_dpd_12m: "Max DPD (12m)" };
 
 // The request is a single call, so these steps advance on a timer that roughly follows the pipeline; the last one waits for the reply.
@@ -41,14 +42,14 @@ function Processing({ files }: { files: File[] }) {
 
 export default function Try() {
   const [files, setFiles] = useState<File[]>([]);
-  const [form, setForm] = useState({ name: "", employer: "", emi: "", password: "" });
+  const [form, setForm] = useState({ name: "", employer: "", emi: "", password: "", income_type: "" });
   const [ok, setOk] = useState(false);
   const [over, setOver] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [res, setRes] = useState<any>(null);
 
-  const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [k]: e.target.value });
+  const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm({ ...form, [k]: e.target.value });
   const add = (list: FileList | null) => {
     if (!list) return;
     const pdfs = Array.from(list).filter((f) => f.name.toLowerCase().endsWith(".pdf"));
@@ -57,15 +58,15 @@ export default function Try() {
   };
   const sample = async (s: (typeof SAMPLES)[number]) => {
     setError(""); setRes(null);
-    const got = await Promise.all(s.ids.map(async (id, i) => new File([await (await fetch(`/demo/pdfs/${id}.pdf`)).blob()], i ? "bureau.pdf" : "statement.pdf", { type: "application/pdf" })));
-    setFiles(got); setForm({ ...form, name: s.name, employer: s.employer, emi: s.emi, password: "" }); setOk(true);
+    const got = await Promise.all(s.urls.map(async (u, i) => new File([await (await fetch(u)).blob()], i ? "bureau.pdf" : "statement.pdf", { type: "application/pdf" })));
+    setFiles(got); setForm({ ...form, name: s.name, employer: s.employer, emi: s.emi, password: "", income_type: "" }); setOk(true);
   };
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!files.length) return setError("Add at least a bank statement PDF.");
     const body = new FormData();
     files.forEach((f) => body.append("files", f));
-    Object.entries({ name: form.name, employer: form.employer, emi: form.emi || "0", password: form.password }).forEach(([k, v]) => body.append(k, v));
+    Object.entries({ name: form.name, employer: form.employer, emi: form.emi || "0", password: form.password, income_type: form.income_type }).forEach(([k, v]) => body.append(k, v));
     setBusy(true); setError("");
     try {
       const r = await fetch("/api/analyze", { method: "POST", body });
@@ -105,9 +106,18 @@ export default function Try() {
               <input value={form.emi} onChange={set("emi")} type="number" min={0} step={1} required />
             </label>
           </div>
-          <label className="field">Declared employer
-            <input value={form.employer} onChange={set("employer")} maxLength={120} />
-          </label>
+          <div className="row" style={{ alignItems: "stretch" }}>
+            <label className="field" style={{ flex: 2 }}>Declared employer or business
+              <input value={form.employer} onChange={set("employer")} maxLength={120} />
+            </label>
+            <label className="field" style={{ flex: 1 }}>How the applicant earns
+              <select value={form.income_type} onChange={set("income_type")}>
+                <option value="">Read it from the statement</option>
+                <option value="salaried">Salaried</option>
+                <option value="self_employed">Self-employed</option>
+              </select>
+            </label>
+          </div>
           <div className={`dropzone ${over ? "over" : ""}`}
                onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
                onDrop={(e) => { e.preventDefault(); setOver(false); add(e.dataTransfer.files); }}>
@@ -161,7 +171,7 @@ function Result({ res, form, reset }: { res: any; form: any; reset: () => void }
           <div className="grid">
             {Object.keys(LABELS).filter((k) => m[k] && m[k].value != null).map((k) => (
               <div className="metric" key={k}>
-                <div className="label">{LABELS[k]}</div>
+                <div className="label">{k === "monthly_income" && m.income_type?.value === "self_employed" ? "Est. monthly income" : LABELS[k]}</div>
                 <div className="value">{k === "foir" ? pct(m[k].value) : MONEY.includes(k) ? inr(m[k].value) : m[k].value}</div>
                 <div className="muted small">{page(m[k].refs) ? `Source ${page(m[k].refs)}` : "Computed"}</div>
               </div>

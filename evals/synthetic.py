@@ -6,6 +6,7 @@ Run: python -m evals.synthetic --n 20 --seed 7 --out data/synthetic
 import argparse
 import json
 import random
+import statistics
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -22,6 +23,10 @@ LENDERS = ["BAJAJ FINANCE", "TATA CAPITAL", "KREDITBEE", "MONEYVIEW", "HDB FINAN
 MERCHANTS = ["SWIGGY", "ZOMATO", "BIGBASKET", "AMAZON", "FLIPKART", "JIO", "BESCOM", "IRCTC", "UBER", "DMART"]
 BETTING = ["DREAM11", "MPL", "MY11CIRCLE"]
 LOAN_TYPES = ["Personal Loan", "Two-Wheeler Loan", "Consumer Durable Loan"]
+BUSINESS = ["Traders", "Enterprises", "Agencies", "Works", "Stores"]
+CLIENTS = ["ORION RETAIL", "BLUEPEAK EXPORTS", "CITYMART", "AURORA FOODS", "VISTA PROJECTS", "PRIME DISTRIBUTORS",
+           "GLOBAL SUPPLIES", "SUNRAY HOMES"]
+SE_FACTOR = 0.30  # the pipeline's default income factor; truth for these cases is computed with it
 
 # Column right edges for amounts, left edges for text (A4 points).
 X_DATE, X_NARR, R_DEBIT, R_CREDIT, R_BAL = 40, 105, 420, 490, 560
@@ -41,10 +46,10 @@ def ref(rng, n=12):
     return "".join(rng.choice("0123456789") for _ in range(n))
 
 
-def make_case(rng, i, start):
+def make_case(rng, i, start, self_employed=False):
     first, last = rng.choice(FIRST), rng.choice(LAST)
     name = f"{first} {last}"
-    employer = rng.choice(EMPLOYERS)
+    employer = f"{last.upper()} {rng.choice(BUSINESS).upper()}" if self_employed else rng.choice(EMPLOYERS)
     salary = rng.randrange(25000, 150001, 500)
     emis = [
         {
@@ -63,6 +68,14 @@ def make_case(rng, i, start):
         "tampered": rng.random() < 0.1,
         "encrypted": rng.random() < 0.3,
     }
+    if self_employed:  # a business account has no payday, so "cash deposit against salary" does not apply
+        flags["cash_spike"] = False
+        flags["self_employed"] = True
+        flags["lumpy"] = rng.random() < 0.2          # one month of trading collapses
+        flags["cash_heavy"] = rng.random() < 0.2     # most credits are cash
+        flags["lender_credit"] = rng.random() < 0.3  # a digital-loan disbursal lands in the account
+    else:
+        flags.update(lumpy=False, cash_heavy=False, lender_credit=False, self_employed=False)
     dob = date(rng.randrange(1975, 2002), rng.randrange(1, 13), rng.randrange(1, 29))
     password = first[:4].upper() + dob.strftime("%d%m")
 
@@ -71,7 +84,27 @@ def make_case(rng, i, start):
     for m in range(6):
         ms = add_months(start, m)
         mon = ms.strftime("%b%y").upper()
-        events.append((ms, f"NEFT CR-{ref(rng, 6)}-{employer}-SALARY {mon}", 0, salary))
+        if not self_employed:
+            events.append((ms, f"NEFT CR-{ref(rng, 6)}-{employer}-SALARY {mon}", 0, salary))
+        else:
+            turnover = salary / SE_FACTOR * (0.2 if flags["lumpy"] and m == 3 else rng.uniform(0.75, 1.25))
+            cash_part = 0.55 if flags["cash_heavy"] else 0.05
+            for _ in range(rng.randrange(10, 20)):
+                amt, kind = round(turnover * (1 - cash_part) / 14 * rng.uniform(0.5, 1.5)), rng.randrange(4)
+                narr = (f"UPI/{ref(rng)}/{rng.choice(FIRST).upper()}@ybl/Payment received" if kind == 0 else
+                        f"NEFT CR-{ref(rng, 6)}-{rng.choice(CLIENTS)} INVOICE {rng.randrange(100, 999)}" if kind == 1 else
+                        f"IMPS-{ref(rng)}-{rng.choice(CLIENTS)}-PAYMENT" if kind == 2 else f"POS SETTLEMENT {ref(rng, 8)}")
+                events.append((ms + timedelta(days=rng.randrange(0, 27)), narr, 0, amt))
+            events.append((ms + timedelta(days=rng.randrange(1, 27)), "CASH DEPOSIT BY SELF", 0,
+                           round(turnover * cash_part)))
+            if m == 1 and flags["lender_credit"]:
+                events.append((ms + timedelta(days=9), "KREDITBEE LOAN DISBURSAL", 0, 50000))
+            if rng.random() < 0.4:
+                events.append((ms + timedelta(days=rng.randrange(1, 27)), f"UPI/{ref(rng)}/REFUND FROM AMAZON", 0,
+                               rng.randrange(300, 3000)))
+            if rng.random() < 0.3:
+                events.append((ms + timedelta(days=rng.randrange(1, 27)), "NEFT CR TRF FROM OWN ACCOUNT", 0,
+                               rng.randrange(5, 40) * 1000))
         for e in emis:
             events.append((ms + timedelta(days=4), f"NACH DR {e['lender']} EMI {e['loan']}", e["amount"], 0))
         if flags["bounce"] and m == 2:
@@ -119,6 +152,12 @@ def make_case(rng, i, start):
     ]
     emi_total = sum(e["amount"] for e in emis)
     proposed = rng.randrange(1000, int(salary * 0.3), 100)
+    if self_employed:  # truth: the income method applied to the credits that really are business turnover
+        by_mo = {}
+        for d, narr, dr, cr in events:
+            if cr and "DISBURSAL" not in narr and "REFUND" not in narr and "OWN ACCOUNT" not in narr:
+                by_mo[d.strftime("%Y-%m")] = by_mo.get(d.strftime("%Y-%m"), 0) + cr
+        salary = round(statistics.median(by_mo.get(add_months(start, k).strftime("%Y-%m"), 0) for k in range(6)) * SE_FACTOR, 2)
     return {
         "id": f"case_{i:03d}",
         "name": name,
@@ -142,6 +181,7 @@ def make_case(rng, i, start):
             "foir": round((emi_total + proposed) / salary, 4),
             "score": None,  # filled below
             "max_dpd": max([a["dpd"] for a in bureau_accounts], default=0),
+            "income_type": "self_employed" if self_employed else "salaried",
             "flags": flags,
             "password": password if flags["encrypted"] else None,
         },
@@ -226,13 +266,15 @@ def write_bureau(case, path):
     doc.save(path)
 
 
-def generate(n, seed, out):
+def generate(n, seed, out, self_employed=0.0):
+    """self_employed: share of cases that are self-employed (0 keeps the original salaried-only set)."""
     rng = random.Random(seed)
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     manifest = []
     for i in range(n):
-        case = make_case(rng, i, date(2026, 6, 1))
+        se = random.Random(f"{seed}/{i}/se").random() < self_employed  # own stream: share=0 changes nothing
+        case = make_case(rng, i, date(2026, 6, 1), se)
         case["truth"]["score"] = case["bureau"]["score"]
         d = out / case["id"]
         d.mkdir(exist_ok=True)
@@ -249,5 +291,6 @@ if __name__ == "__main__":
     ap.add_argument("--n", type=int, default=20)
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--out", default="data/synthetic")
+    ap.add_argument("--self-employed", type=float, default=0.0, help="share of self-employed cases, 0 to 1")
     a = ap.parse_args()
-    print(f"wrote {len(generate(a.n, a.seed, a.out))} cases to {a.out}")
+    print(f"wrote {len(generate(a.n, a.seed, a.out, a.self_employed))} cases to {a.out}")

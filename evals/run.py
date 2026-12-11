@@ -26,7 +26,9 @@ FIELDS = {  # metric -> (truth key, tolerance)
     "max_dpd_12m": ("max_dpd", 0),
 }
 FLAGS = {"name_mismatch": "name_mismatch", "betting": "betting", "cash_spike": "cash_spike",
-         "pdf_tamper": "tampered", "bounces": "bounce"}
+         "pdf_tamper": "tampered", "bounces": "bounce",
+         "income_estimated": "self_employed", "uneven_turnover": "lumpy", "cash_heavy": "cash_heavy",
+         "new_loans": "lender_credit"}
 MIN_FIELD_ACC, MIN_FLAG_RECALL, MIN_FLAG_PRECISION = 0.95, 0.9, 0.9
 
 
@@ -43,10 +45,10 @@ def to_scan(src, dst, password=None):
     return str(dst)
 
 
-def evaluate(n=20, seed=7, use_llm=False, scan=False):
+def evaluate(n=20, seed=7, use_llm=False, scan=False, self_employed=0.0):
     """Generate n synthetic cases, run the pipeline on each, and score it. Returns the report dict."""
     out = Path(tempfile.mkdtemp(prefix="evals-"))
-    ids = generate(n, seed, out)
+    ids = generate(n, seed, out, self_employed)
     field_hits = {f: 0 for f in FIELDS}
     flag_counts = {f: {"tp": 0, "fp": 0, "fn": 0} for f in FLAGS}
     misses, ms, tokens, step_ms = [], [], 0, {}
@@ -57,7 +59,9 @@ def evaluate(n=20, seed=7, use_llm=False, scan=False):
         if scan:  # the scans are unlocked, so no password
             docs = [{"doc_id": d["doc_id"], "path": to_scan(d["path"], out / cid / f"scan{d['doc_id']}.pdf", d.get("password"))}
                     for d in docs]
-        applicant = {"name": t["name"], "employer": t["employer"], "proposed_emi": t["proposed_emi"]}
+        # half the cases declare their income type; the rest make the pipeline work it out from the statement
+        applicant = {"name": t["name"], "employer": t["employer"], "proposed_emi": t["proposed_emi"],
+                     "income_type": t["income_type"] if int(cid[-3:]) % 2 == 0 else None}
         start = time.perf_counter()
         state, steps = run_pipeline(docs, applicant, use_llm=use_llm)
         ms.append((time.perf_counter() - start) * 1000)
@@ -82,7 +86,7 @@ def evaluate(n=20, seed=7, use_llm=False, scan=False):
     shutil.rmtree(out, ignore_errors=True)
     n = len(ids)
     report = {
-        "cases": n, "llm": use_llm, "scan": scan,
+        "cases": n, "llm": use_llm, "scan": scan, "self_employed_share": self_employed,
         "field_accuracy": {f: round(h / n, 3) for f, h in field_hits.items()},
         "flags": {c: {"recall": round(v["tp"] / (v["tp"] + v["fn"]), 3) if v["tp"] + v["fn"] else None,
                       "precision": round(v["tp"] / (v["tp"] + v["fp"]), 3) if v["tp"] + v["fp"] else None}
@@ -101,10 +105,11 @@ def main():
     ap.add_argument("--n", type=int, default=20)
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--llm", action="store_true", help="use the local LLM (default: rules only)")
+    ap.add_argument("--self-employed", type=float, default=0.0, help="share of self-employed cases, 0 to 1")
     ap.add_argument("--scan", action="store_true", help="scan every PDF to an image first, so OCR runs")
     ap.add_argument("--report", default="evals/report.json")
     a = ap.parse_args()
-    report = evaluate(a.n, a.seed, a.llm, a.scan)
+    report = evaluate(a.n, a.seed, a.llm, a.scan, a.self_employed)
     misses = report["misses"]
     Path(a.report).write_text(json.dumps(report, indent=2))
     print(json.dumps({k: v for k, v in report.items() if k != "misses"}, indent=2))

@@ -6,7 +6,7 @@ const STEPS = [
   ["Classify", "Recognises bank statements, bureau reports and salary slips from page text, reading scanned pages with OCR (Tesseract). Flags PDFs that were edited after creation.", "rules"],
   ["Parse", "Finds the Date / Narration / Debit / Credit / Balance header and reads rows by position. Checks the running balance on every row.", "PyMuPDF"],
   ["Categorise", "Labels salary, EMIs, bounces, betting, cash and UPI with rules. A language model (local or hosted) labels only what rules can't, with PII masked.", "rules + LLM"],
-  ["Metrics", "Income, EMIs, FOIR, average balance and bounces are computed in Python, never by the model. Every value keeps its source page.", "Python"],
+  ["Metrics", "Income, EMIs, FOIR, average balance and bounces are computed in Python, never by the model. Salaried income is the median salary credit; self-employed income is a share of median monthly business credits, flagged for ITR or GST confirmation. Every value keeps its source page.", "Python"],
   ["Policy", "The lender's limits are hard checks in code. The policy text is only retrieved (pgvector) to quote next to each check.", "RAG"],
   ["Memo", "A structured memo plus an optional model-written summary that is dropped if any number in it doesn't match.", "verified"],
 ];
