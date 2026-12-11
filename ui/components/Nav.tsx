@@ -1,4 +1,5 @@
 "use client";
+import Logo from "./Logo";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -15,7 +16,7 @@ export default function Nav() {
 
   return (
     <header className="nav">
-      <Link href="/" className="brand"><span className="logo" />Fidelis</Link>
+      <Link href="/" className="brand"><Logo size={28} />Fidelis</Link>
       <nav>
         {LINKS.map(([href, label]) => (
           <Link key={href} href={href} className={active(href) ? "active" : ""}>{label}</Link>

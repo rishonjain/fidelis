@@ -50,7 +50,7 @@ h2 { font-size: 15px; }
 .nav { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 32px; height: 60px; padding: 0 max(24px, calc((100vw - 1192px) / 2));
   background: rgba(253, 251, 254, 0.9); backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
 .brand { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 17px; color: var(--accent); letter-spacing: -0.02em; }
-.logo { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+.logo { display: block; flex: none; border-radius: 7px; }
 .nav nav { display: flex; gap: 6px; margin: 0 auto; }
 .nav nav a { padding: 6px 12px; border-radius: 8px; color: rgba(30, 32, 35, 0.8); font-size: 14.5px; transition: color .15s, background .15s; }
 .nav nav a:hover { background: var(--paper); }

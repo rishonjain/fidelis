@@ -1,3 +1,5 @@
+<p><img src="ui/public/logo.svg" alt="Fidelis logo" width="72"></p>
+
 # Fidelis: AI pre-underwriting for Indian consumer loans
 
 **Live showcase (read-only, synthetic data): https://fidelis-lilac.vercel.app**
