@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { api, caseState, inr, pct, Ref, SEVERITY_TONE, when } from "@/lib/api";
+import { api, caseState, inr, pct, Ref, SEVERITY_TONE, STATIC, READ_ONLY, when } from "@/lib/api";
 import { Avatar, Meter, Pill, Stat } from "@/components/ui";
 
 const STEP_NAMES: Record<string, string> = { classify_docs: "Classify", parse_docs: "Parse", categorise_rows: "Categorise",
@@ -22,6 +22,12 @@ const METRICS: { key: string; label: string; fmt: (x: any) => string; edit?: boo
 ];
 const TABS = ["Analysis", "Transactions", "Memo", "Activity"] as const;
 type Focus = { key?: string; tx?: number; label: string } | null;
+// which transaction categories sit behind a metric or flag (mirrors METRIC_CATEGORIES in api/main.py)
+const FOCUS_CATEGORIES: Record<string, string[]> = {
+  monthly_income: ["salary"], obligations: ["emi"], emi_total: ["emi"], bounces: ["bounce"], betting_total: ["betting"],
+  cash_deposits_30d: ["cash_deposit"], bounce: ["bounce"], betting: ["betting"], cash_spike: ["cash_deposit"],
+  new_loans: ["loan_disbursal"], uncategorised: ["unknown"], salary_gap: ["salary"], employer_mismatch: ["salary"],
+};
 
 export default function CasePage() {
   const { id } = useParams<{ id: string }>();
@@ -32,6 +38,7 @@ export default function CasePage() {
   const [tab, setTab] = useState<(typeof TABS)[number]>("Analysis");
   const [imgLoading, setImgLoading] = useState(true);
   const [error, setError] = useState("");
+  const [txRows, setTxRows] = useState<any[]>([]); // static mode draws highlights itself from each row's box
 
   const load = useCallback(async () => {
     try {
@@ -41,6 +48,7 @@ export default function CasePage() {
     } catch (e) { setError((e as Error).message); }
   }, [id]);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { if (STATIC) api(`/cases/${id}/transactions`).then((d) => setTxRows(d.rows)).catch(() => {}); }, [id]);
   useEffect(() => {
     if (!c || !["queued", "processing"].includes(c.status)) return;
     const t = setInterval(load, 2000);
@@ -63,7 +71,9 @@ export default function CasePage() {
   const docLabel = (d: any) => (d.doc_type === "bureau_report" ? "Bureau report" : d.doc_type === "bank_statement" ? "Bank statement" : d.filename);
   const statement = res?.statements && Object.values(res.statements)[0] as any;
   const q = focus?.tx ? `?tx=${focus.tx}` : focus?.key ? `?focus=${focus.key}` : "";
-  const editable = c.status === "ready";
+  const editable = c.status === "ready" && !STATIC;
+  const highlights = !STATIC || !focus ? [] : txRows.filter((r) => r.box && r.doc_id === doc && r.page === page &&
+    (focus.tx ? r.id === focus.tx : (FOCUS_CATEGORIES[focus.key ?? ""] ?? []).includes(r.category)));
 
   return (
     <div>
@@ -83,7 +93,7 @@ export default function CasePage() {
         </div>
         <div className="spacer" />
         {res && <CopyMemo md={res.memo.markdown} />}
-        {["ready", "failed"].includes(c.status) && (
+        {["ready", "failed"].includes(c.status) && !STATIC && (
           <button className="ghost" onClick={async () => {
             if (!confirm("Re-run the pipeline? Officer category edits are replaced.")) return;
             await api(`/cases/${id}/reprocess`, { method: "POST" }); load();
@@ -116,9 +126,13 @@ export default function CasePage() {
           <div className="page">
             {doc && (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={`/api/documents/${doc}/pages/${page}.png${q}`} alt={`Page ${page} of the ${docLabel(currentDoc ?? {})}`}
+              <img src={STATIC ? `/demo/pages/${doc}-${page}.jpg` : `/api/documents/${doc}/pages/${page}.png${q}`} alt={`Page ${page} of the ${docLabel(currentDoc ?? {})}`}
                    className={imgLoading ? "loading" : ""} onLoad={() => setImgLoading(false)} onError={() => setImgLoading(false)} />
             )}
+            {highlights.map((h) => (
+              <div key={h.id} style={{ position: "absolute", left: `${h.box[0]}%`, top: `${h.box[1]}%`, width: `${h.box[2]}%`, height: `${h.box[3]}%`,
+                background: "rgba(63, 126, 160, 0.24)", border: "1px solid rgba(34, 81, 107, 0.7)", borderRadius: 2, pointerEvents: "none" }} />
+            ))}
           </div>
           <div className="highlight-note">
             {focus ? <>
@@ -126,7 +140,7 @@ export default function CasePage() {
               <button className="link small" onClick={() => setFocus(null)}>Clear</button>
             </> : <span>Click any number, flag or transaction to see its source rows here.</span>}
             <div className="spacer" />
-            {doc && <a className="ref" href={`/api/documents/${doc}/file`} target="_blank" rel="noreferrer">Open PDF ↗</a>}
+            {doc && <a className="ref" href={STATIC ? `/demo/pdfs/${doc}.pdf` : `/api/documents/${doc}/file`} target="_blank" rel="noreferrer">Open PDF ↗</a>}
           </div>
         </div>
 
@@ -422,6 +436,7 @@ function Decision({ c, reload }: any) {
     );
   }
   if (c.status !== "ready") return null;
+  if (STATIC) return <div className="card decision"><div><h2 style={{ margin: 0 }}>Officer decision</h2><div className="muted small">{READ_ONLY}</div></div></div>;
   const submit = async () => {
     if (!confirm(`Record "${decision}"? Decisions can't be changed.`)) return;
     try {

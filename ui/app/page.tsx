@@ -87,7 +87,7 @@ export default function Product() {
         <p>Fidelis turns bank statements and bureau reports into decision-ready credit memos for NBFCs,
           digital lenders and banks. Every number is cited to its page. Your credit officer makes every call.</p>
         <div className="row" style={{ marginTop: 32 }}>
-          <Link href="/cases" className="button light">Open the live demo</Link>
+          <Link href="/cases" className="button light">Open the demo</Link>
           <Link href="/how-it-works" className="button outline">How it works</Link>
         </div>
         <div className="figures">
@@ -198,7 +198,7 @@ export default function Product() {
         <p style={{ color: "rgba(255,255,255,.75)", fontSize: 17, margin: "14px 0 28px" }}>Thirty synthetic loan files are
           ready to open. Click any number to see where it came from.</p>
         <div className="row">
-          <Link href="/cases" className="button light">Open the live demo</Link>
+          <Link href="/cases" className="button light">Open the demo</Link>
           <Link href="/evals" className="button outline">See the evals</Link>
         </div>
       </section>

@@ -5,7 +5,8 @@ const API_URL = process.env.API_URL || "http://localhost:8000";
 export default {
   poweredByHeader: false,
   async rewrites() {
-    return [{ source: "/api/:path*", destination: `${API_URL}/:path*` }];
+    // static showcase (NEXT_PUBLIC_STATIC=1) has no backend to proxy to
+    return process.env.NEXT_PUBLIC_STATIC === "1" ? [] : [{ source: "/api/:path*", destination: `${API_URL}/:path*` }];
   },
   async headers() {
     return [{

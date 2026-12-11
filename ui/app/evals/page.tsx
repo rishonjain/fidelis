@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 import { useEffect, useState } from "react";
-import { api, FLAG_LABELS } from "@/lib/api";
+import { api, FLAG_LABELS, STATIC } from "@/lib/api";
 import { Meter, Pill } from "@/components/ui";
 
 const FIELD_LABELS: Record<string, string> = { monthly_income: "Monthly income", emi_total: "EMIs", foir: "FOIR", bounces: "Bounces",
@@ -14,7 +14,7 @@ export default function Evals() {
   const [err, setErr] = useState("");
   const run = (s: number) => {
     setBusy(true); setErr("");
-    api(`/evals?n=30&seed=${s}`).then(setR).catch((e) => setErr(e.message)).finally(() => setBusy(false));
+    (STATIC ? fetch("/evals-llm.json").then((x) => x.json()) : api(`/evals?n=30&seed=${s}`)).then(setR).catch((e) => setErr(e.message)).finally(() => setBusy(false));
   };
   useEffect(() => { run(7); }, []);
 
@@ -27,7 +27,8 @@ export default function Evals() {
           pipeline on them and scores every field and red flag. CI fails the build if accuracy drops.</p>
       </section>
       <div className="row" style={{ marginBottom: 20 }}>
-        <button className="primary" onClick={() => { const s = seed + 1; setSeed(s); run(s); }} disabled={busy}>{busy ? "Running…" : "Run on a new random set"}</button>
+        {STATIC ? <Pill tone="neutral">Recorded run. Run it locally to generate a new random set.</Pill>
+          : <button className="primary" onClick={() => { const s = seed + 1; setSeed(s); run(s); }} disabled={busy}>{busy ? "Running…" : "Run on a new random set"}</button>}
         <span className="muted small mono">30 cases · seed {seed}</span>
       </div>
       {err && <div className="error">{err}</div>}
@@ -36,9 +37,9 @@ export default function Evals() {
         <div className="stack">
           <div className="stats">
             <div className="stat"><div className="stat-label">Cases</div><div className="stat-value">{r.cases}</div><div className="stat-sub">Generated for this run</div></div>
-            <div className="stat"><div className="stat-label">Avg time per case</div><div className="stat-value">{r.avg_ms_per_case} ms</div><div className="stat-sub">Rules-only pipeline</div></div>
+            <div className="stat"><div className="stat-label">Avg time per case</div><div className="stat-value">{r.llm ? `${(r.avg_ms_per_case / 1000).toFixed(1)} s` : `${r.avg_ms_per_case} ms`}</div><div className="stat-sub">{r.llm ? "Rules plus hosted model" : "Rules-only pipeline"}</div></div>
             <div className="stat"><div className="stat-label">Field misses</div><div className="stat-value">{r.misses.length}</div><div className="stat-sub">Values outside tolerance</div></div>
-            <div className="stat"><div className="stat-label">LLM tokens</div><div className="stat-value">{r.llm_tokens}</div><div className="stat-sub">Model off in this run</div></div>
+            <div className="stat"><div className="stat-label">LLM tokens</div><div className="stat-value">{r.llm_tokens}</div><div className="stat-sub">{r.llm ? "Free hosted model, synthetic data only" : "Model off in this run"}</div></div>
           </div>
           <div className="two">
             <div className="card">

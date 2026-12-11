@@ -133,3 +133,14 @@ Hosted free tiers are rate-limited (OpenRouter: 20 requests a minute, 50 a day u
 or train on prompts, so use them with the synthetic demo only. Policy-text embeddings always stay local; without
 them, policy quotes fall back to keyword search. Every model-written summary is fact-checked against the computed
 numbers and dropped if anything doesn't match, which matters more with smaller free models.
+
+## Static showcase (Vercel)
+
+`ui/public/demo/` is a recording of the 30 demo cases, so the UI can be hosted with no backend. Build it with
+`NEXT_PUBLIC_STATIC=1` (set in `ui/vercel.json`). To regenerate after changing the data:
+
+```bash
+docker compose run --rm --no-deps -v "$PWD/ui/public/demo:/out" -v "$PWD/api/export_static.py:/app/api/export_static.py:ro" api python -m api.export_static /out
+```
+
+`ui/public/evals-llm.json` is a saved `python -m evals.run --n 30 --llm --report ...` run, shown on the static Evals page.

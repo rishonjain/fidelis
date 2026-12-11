@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { api, pct, when } from "@/lib/api";
+import { api, pct, STATIC, when } from "@/lib/api";
 
 const RULE_LABELS: Record<string, string> = {
   max_foir: "Max FOIR (0–1)",
@@ -21,8 +21,8 @@ export default function Admin() {
     <div className="stack">
       <h1 style={{ margin: "48px 0 8px", fontSize: 40, letterSpacing: "-0.03em" }}>Monitoring</h1>
       {m && <Metrics m={m} />}
-      <PolicyEditor />
-      <Users />
+      {!STATIC && <PolicyEditor />}
+      {!STATIC && <Users />}
     </div>
   );
 }

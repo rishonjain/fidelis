@@ -2,10 +2,10 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { api } from "@/lib/api";
+import { api, STATIC } from "@/lib/api";
 import { Pill } from "@/components/ui";
 
-const LINKS = [["/", "Product"], ["/cases", "Live demo"], ["/how-it-works", "How it works"], ["/evals", "Evals"], ["/admin", "Monitoring"]];
+const LINKS = [["/", "Product"], ["/cases", "Demo"], ["/how-it-works", "How it works"], ["/evals", "Evals"], ["/admin", "Monitoring"]];
 
 export default function Nav() {
   const path = usePathname();
@@ -21,7 +21,8 @@ export default function Nav() {
           <Link key={href} href={href} className={active(href) ? "active" : ""}>{label}</Link>
         ))}
       </nav>
-      {stats && (
+      {STATIC && <Pill tone="info">Read-only showcase</Pill>}
+      {stats && !STATIC && (
         <Pill tone={stats.llm ? "good" : "neutral"} title={stats.llm ? "Local model online" : "Local model offline: rules-only mode"}>
           Model: {stats.llm ? "local LLM" : "rules-only"}
         </Pill>
