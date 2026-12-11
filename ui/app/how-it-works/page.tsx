@@ -1,5 +1,5 @@
 "use client";
-import { useScrollReveal } from "@/components/motion";
+import { useScrollReveal, Words } from "@/components/motion";
 import { Pill } from "@/components/ui";
 
 const STEPS = [
@@ -23,12 +23,12 @@ const GUARDRAILS = [
 const STACK = ["Python", "FastAPI", "LangGraph", "Postgres + pgvector", "Ollama or any OpenAI-compatible LLM", "Tesseract OCR", "MCP server", "Next.js", "Docker", "Caddy"];
 
 export default function HowItWorks() {
-  useScrollReveal(".flow .node, .section-title, .stats .stat, .chips, .mcp-card");
+  useScrollReveal(".flow .node, .section-title, .stats .stat, .chips, .mcp-card", ".page-hero > :not(h1)");
   return (
     <div>
       <section className="hero page-hero">
         <Pill tone="info">Architecture</Pill>
-        <h1>Six steps from PDF <span className="grad">to a cited memo.</span></h1>
+        <h1 aria-label="Six steps from PDF to a cited memo."><Words>Six steps from PDF</Words> <span className="grad"><Words start={4}>to a cited memo.</Words></span></h1>
         <p>A LangGraph pipeline runs in a background worker. The language model is optional: with it off, every number,
           check and flag still works, because none of them depend on it.</p>
       </section>

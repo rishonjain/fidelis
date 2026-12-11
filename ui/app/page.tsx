@@ -84,7 +84,7 @@ export default function Product() {
   }, []);
 
   const live = (key: string) => (stats?.[key] == null ? "—" : key === "avg_ms"
-    ? <><CountUp value={stats.avg_ms} /> ms</> : <CountUp value={stats[key]} format={(n) => Math.round(n).toLocaleString("en-IN")} />);
+    ? (stats.avg_ms >= 1000 ? <><CountUp value={stats.avg_ms / 1000} format={(n) => n.toFixed(1)} /> s</> : <><CountUp value={stats.avg_ms} /> ms</>) : <CountUp value={stats[key]} format={(n) => Math.round(n).toLocaleString("en-IN")} />);
 
   return (
     <div>
@@ -140,7 +140,7 @@ export default function Product() {
               <p>{p.body}</p>
               <div className="proof">
                 <b>{p.fixed ?? live(p.proof!)}</b>
-                <span className="eyebrow">{p.proofLabel}</span>
+                <span className="eyebrow">{p.proof === "avg_ms" && stats?.llm ? "Per file, with the language model" : p.proofLabel}</span>
               </div>
             </div>
           ))}

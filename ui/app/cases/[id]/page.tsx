@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { useScrollReveal, Words } from "@/components/motion";
 import { api, caseState, inr, pct, Ref, SEVERITY_TONE, STATIC, READ_ONLY, when } from "@/lib/api";
 import { Avatar, Meter, Pill, Stat } from "@/components/ui";
 
@@ -48,6 +49,7 @@ export default function CasePage() {
     } catch (e) { setError((e as Error).message); }
   }, [id]);
   useEffect(() => { load(); }, [load]);
+  useScrollReveal(".split .card, .card.pipeline ~ .card", ".crumbs, .case-title, .pipeline, .split > *", { ready: !!c, base: 60 });
   useEffect(() => { if (STATIC) api(`/cases/${id}/transactions`).then((d) => setTxRows(d.rows)).catch(() => {}); }, [id]);
   useEffect(() => {
     if (!c || !["queued", "processing"].includes(c.status)) return;
@@ -82,7 +84,7 @@ export default function CasePage() {
         <Avatar name={c.applicant_name} size={52} />
         <div>
           <div className="row" style={{ gap: 12 }}>
-            <h1>{c.applicant_name}</h1>
+            <h1 aria-label={c.applicant_name}><Words>{c.applicant_name}</Words></h1>
             <Pill tone={state.tone}>{state.label}</Pill>
             <Pill tone="neutral">Case #{c.id}</Pill>
           </div>

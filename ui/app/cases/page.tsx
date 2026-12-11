@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { api, caseState, FLAG_LABELS, inrShort, pct, SEVERITY_TONE, STATIC } from "@/lib/api";
 import { Avatar, CountUp, Meter, Pill } from "@/components/ui";
+import { useScrollReveal, Words } from "@/components/motion";
 
 const GROUPS = [["all", "All"], ["clean", "Clean"], ["review", "Needs review"], ["decided", "Decided"]] as const;
 const FOIR_LIMIT = 0.5;
@@ -15,6 +16,7 @@ export default function Cases() {
   const [q, setQ] = useState("");
   const [error, setError] = useState("");
   const [resetting, setResetting] = useState(false);
+  useScrollReveal("", ".hero > :not(h1):not(.aurora), .toolbar");
 
   const load = () => {
     api("/cases").then(setRows).catch((e) => setError(e.message));
@@ -44,8 +46,12 @@ export default function Cases() {
   return (
     <div>
       <section className="band hero">
+        <div className="aurora" aria-hidden><i /><i /><i /></div>
         <Pill tone="info">Demo · 30 synthetic loan files</Pill>
-        <h1>The underwriting queue.<br /><span className="grad">Open any file to see the memo.</span></h1>
+        <h1 aria-label="The underwriting queue. Open any file to see the memo.">
+          <Words>The underwriting queue.</Words><br />
+          <span className="grad"><Words start={3}>Open any file to see the memo.</Words></span>
+        </h1>
         <p>Every file below was read, checked against the credit policy and drafted by the pipeline. Click a number on
           any memo to see the statement rows behind it.</p>
         <div className="figures">
