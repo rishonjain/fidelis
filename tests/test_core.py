@@ -54,6 +54,7 @@ def test_names():
     assert names_match("Rahul Sharma", "RAHUL SHARMA")
     assert names_match("Rahul Kumar Sharma", "Rahul Sharma")
     assert not names_match("Rahul Sharma", "Rahul Iyer")
+    assert names_match("Ishita Iyer", "Ishita lyer")  # OCR reads a capital I as a lowercase l
 
 
 def test_inr_grouping():

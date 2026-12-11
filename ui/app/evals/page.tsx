@@ -13,10 +13,11 @@ export default function Evals() {
   const [seed, setSeed] = useState(7);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const [withModel, setWithModel] = useState(true); // static site: two recorded runs, with and without the model
-  const run = (s: number, model = withModel) => {
+  const [mode, setMode] = useState("llm"); // static site: three recorded runs of the same 30 cases
+  const FILES: Record<string, string> = { llm: "/evals-llm.json", rules: "/demo/evals.json", ocr: "/evals-ocr.json" };
+  const run = (s: number, m = mode) => {
     setBusy(true); setErr("");
-    (STATIC ? fetch(model ? "/evals-llm.json" : "/demo/evals.json").then((x) => x.json()) : api(`/evals?n=30&seed=${s}`)).then(setR).catch((e) => setErr(e.message)).finally(() => setBusy(false));
+    (STATIC ? fetch(FILES[m]).then((x) => x.json()) : api(`/evals?n=30&seed=${s}`)).then(setR).catch((e) => setErr(e.message)).finally(() => setBusy(false));
   };
   useEffect(() => { run(7); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useScrollReveal("", ".page-hero > :not(h1), .page-hero ~ .row");
@@ -33,8 +34,9 @@ export default function Evals() {
       <div className="row" style={{ marginBottom: 20 }}>
         {STATIC ? <>
             <div className="seg">
-              <button className={withModel ? "on" : ""} onClick={() => { setWithModel(true); run(7, true); }}>With the language model</button>
-              <button className={withModel ? "" : "on"} onClick={() => { setWithModel(false); run(7, false); }}>Rules only</button>
+              {([["llm", "With the language model"], ["rules", "Rules only"], ["ocr", "Scanned PDFs (OCR)"]] as const).map(([k, label]) => (
+                <button key={k} className={mode === k ? "on" : ""} onClick={() => { setMode(k); run(7, k); }}>{label}</button>
+              ))}
             </div>
             <Pill tone="neutral">Recorded runs. Run it locally to generate a new random set.</Pill>
           </>
@@ -47,7 +49,7 @@ export default function Evals() {
         <div className="stack">
           <div className="stats">
             <div className="stat"><div className="stat-label">Cases</div><div className="stat-value">{r.cases}</div><div className="stat-sub">Generated for this run</div></div>
-            <div className="stat"><div className="stat-label">Avg time per case</div><div className="stat-value">{r.llm ? `${(r.avg_ms_per_case / 1000).toFixed(1)} s` : `${r.avg_ms_per_case} ms`}</div><div className="stat-sub">{r.llm ? "Rules plus hosted model" : "Rules-only pipeline"}</div></div>
+            <div className="stat"><div className="stat-label">Avg time per case</div><div className="stat-value">{r.avg_ms_per_case >= 1000 ? `${(r.avg_ms_per_case / 1000).toFixed(1)} s` : `${r.avg_ms_per_case} ms`}</div><div className="stat-sub">{r.scan ? "Image-only scans, OCR on" : r.llm ? "Rules plus hosted model" : "Rules-only pipeline"}</div></div>
             <div className="stat"><div className="stat-label">Field misses</div><div className="stat-value">{r.misses.length}</div><div className="stat-sub">Values outside tolerance</div></div>
             <div className="stat"><div className="stat-label">LLM tokens</div><div className="stat-value">{r.llm_tokens}</div><div className="stat-sub">{r.llm ? "Free hosted model, synthetic data only" : "Model off in this run"}</div></div>
           </div>

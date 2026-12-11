@@ -21,7 +21,8 @@ def _refs(rows, limit=12):
 
 
 def name_tokens(name):
-    return set(re.findall(r"[A-Z]+", (name or "").upper()))
+    # OCR reads a capital I as a lowercase l (and back), so the two count as one letter here
+    return set(re.findall(r"[A-Z]+", (name or "").upper().replace("I", "L")))
 
 
 def names_match(a, b):
