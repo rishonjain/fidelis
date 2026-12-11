@@ -2,6 +2,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { api, pct, STATIC, when } from "@/lib/api";
+import { useScrollReveal, Words } from "@/components/motion";
 
 const RULE_LABELS: Record<string, string> = {
   max_foir: "Max FOIR (0–1)",
@@ -16,10 +17,11 @@ export default function Admin() {
   const [m, setM] = useState<any>(null);
   const [error, setError] = useState("");
   useEffect(() => { api("/admin/metrics").then(setM).catch((e) => setError(e.message)); }, []);
+  useScrollReveal(".stack > .card", ".metric", { ready: !!m, base: 150 });
   if (error) return <div className="error">{error}</div>;
   return (
     <div className="stack">
-      <h1 style={{ margin: "48px 0 8px", fontSize: 40, letterSpacing: "-0.03em" }}>Monitoring</h1>
+      <h1 style={{ margin: "48px 0 8px", fontSize: 40, letterSpacing: "-0.03em" }} aria-label="Monitoring"><Words>Monitoring</Words></h1>
       {m && <Metrics m={m} />}
       {!STATIC && <PolicyEditor />}
       {!STATIC && <Users />}
@@ -33,10 +35,11 @@ function Metrics({ m }: any) {
   return (
     <div className="card stack">
       <h2>Monitoring (last 30 days)</h2>
+      {m.static && <div className="muted small">A recorded snapshot of the 30 demo cases, not live traffic. The live Try it page stores nothing, so it has no monitoring data.</div>}
       <div className="grid">
         <div className="metric"><div className="label">Language model</div>
           <div className="value">{m.llm_available ? "On" : "Off"}</div>
-          <div className="muted small">{m.llm_available ? "" : "Rules-only mode: categories and memo still work"}</div></div>
+          <div className="muted small">{m.recorded_with ? `Demo processed with ${m.recorded_with}` : m.llm_available ? "" : "Rules-only mode: categories and memo still work"}</div></div>
         <div className="metric"><div className="label">Avg time per case</div>
           <div className="value">{m.per_case?.avg_ms != null ? `${(m.per_case.avg_ms / 1000).toFixed(1)} s` : "—"}</div></div>
         <div className="metric"><div className="label">Avg LLM tokens per case</div>

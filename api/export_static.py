@@ -17,6 +17,7 @@ from fastapi.testclient import TestClient
 
 from api import db
 from api.main import app
+from pipeline import llm
 
 DPI, QUALITY = 110, 72
 
@@ -56,13 +57,16 @@ def main(out):
 
         cases = get("/cases")
         save("/cases", cases)
-        stats = get("/stats")
-        stats["llm"], stats["static"] = False, True
-        save("/stats", stats)
-        save("/evals", get("/evals", params={"n": 30, "seed": 7}))
         metrics = get("/admin/metrics")
-        metrics["llm_available"] = False
+        # a recording, not a live service: say which model (if any) the demo cases were processed with
+        used = bool((metrics.get("per_case") or {}).get("avg_tokens"))
+        model = f"{llm.MODEL} ({'local, Ollama' if llm.PROVIDER == 'ollama' else 'hosted'})" if used else None
+        metrics.update(llm_available=used, recorded_with=model, static=True)
         save("/admin/metrics", metrics)
+        stats = get("/stats")
+        stats.update(llm=used, model=model, static=True)
+        save("/stats", stats)
+        save("/evals", get("/evals", params={"n": 30, "seed": 7}))  # rules-only; the model run is ui/public/evals-llm.json
 
         files = {d["id"]: d["path"] for d in c.execute("SELECT id, path FROM documents").fetchall()}
         for case in cases:
