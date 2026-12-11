@@ -1,0 +1,87 @@
+# What broke
+
+A running log of real failures: what I saw, why it happened, how it was fixed and what I would do differently.
+Add to it whenever something breaks. The section at the bottom is for the first run on real bank statements.
+
+## Pipeline and parsing
+
+**Header matching would have read zero rows from an HDFC-style statement.**
+- *Saw:* found by reading the parser before any real file existed, then reproduced with a test PDF. Headers such as
+  "Withdrawal Amt." and "Closing Balance" were not recognised, so no table was found at all.
+- *Why:* header words were matched exactly against a short alias list that I wrote to fit my own generator.
+- *Fix:* match on prefix ("Withdrawal Amt." starts with "withdrawal") and on a trailing "balance". Test:
+  `tests/test_real_layouts.py`.
+- *Lesson:* a perfect score on data I generated myself says nothing about other banks' layouts.
+
+**A row the parser could not read was silently dropped.**
+- *Why:* rows without a readable balance were ignored, so income and EMIs could be understated with no sign of it.
+- *Fix:* those lines are now collected, shown as an "Unread lines" red flag, and counted by `evals/real.py`.
+- *Lesson:* if a parser skips something, it must say so.
+
+**OCR could not find Tesseract even though it was installed.**
+- *Saw:* "No tessdata specified and Tesseract is not installed" in the OCR tests, on a Mac with Tesseract 5.5.
+- *Why:* PyMuPDF's own lookup does not check the Homebrew folder, and it raises instead of returning nothing.
+- *Fix:* look in the standard Homebrew and Debian folders (or `TESSDATA_PREFIX`). The Docker image installs
+  `tesseract-ocr-eng`.
+
+**The app would have reported the LLM as online with no model installed.**
+- *Why:* the health check only asked whether Ollama answered, not whether the chat model was pulled.
+- *Fix:* `available()` now checks the model is in Ollama's list.
+
+**The hosted model stopped answering mid-eval, and the log couldn't say why.**
+- *Saw:* every call failed with "LLM unavailable: HTTPStatusError", and the run hung in retry waits until I stopped it.
+- *Why:* the free `nvidia/nemotron-3.5-super-vl:free` endpoint had a single provider, and OpenRouter showed it
+  down (0% uptime over 30 minutes). The log hid the status code because I had cut logging back to the error class
+  to keep keys out of it, and three long retries per call turned a dead provider into a stall.
+- *Fix:* log the HTTP status and the provider's short reason (never the key or the prompt); one short retry only;
+  `LLM_FALLBACK_MODELS` lets OpenRouter switch to a backup model; `python -m evals.llm_check` explains a failure.
+- *Lesson:* a free model with one provider is a single point of failure. Pick models served by more than one
+  provider, and always configure a fallback.
+
+**LangGraph refused to compile the pipeline.**
+- *Saw:* "'metrics' is already being used as a state key".
+- *Why:* a graph node cannot share a name with a state field.
+- *Fix:* nodes are named after their functions (`compute_metrics`, `check_policy`, ...).
+
+## Demo data and the interface
+
+**The seeded demo approved a file with a cash-spike red flag.**
+- *Why:* I hard-coded which cases would be decided instead of choosing from their results.
+- *Fix:* decisions are now picked from each case's actual checks and flags, and "clean file" means no failing check
+  and no high or medium flag. The dashboard label uses the same rule.
+
+**Sections of the page were invisible.**
+- *Saw:* the How it works steps rendered as blank space.
+- *Why:* the entrance animation started at opacity 0; where animations did not advance, the content never appeared.
+- *Fix:* the animation only moves position. Content is always visible.
+
+**The Evals page showed "ms" with no number.**
+- *Why:* the page read `avg_ms`; the API returns `avg_ms_per_case`. TypeScript could not catch it because the
+  response is untyped.
+
+**Metric cards said "Entered at upload" for numbers that had no source rows.**
+- *Why:* the fallback text assumed the only metric without a source was the proposed EMI.
+- *Fix:* only the proposed EMI says that; others say "No matching rows".
+
+## Setup and delivery
+
+- **Docker Compose failed without a `.env` file.** `env_file` was required. Fixed with `required: false`.
+- **The CI deploy job had no manual trigger.** Added `workflow_dispatch`.
+- **TypeScript build error: `pending` possibly null** in the transactions table. Fixed with an explicit check.
+- **Docker daemon not running** when I first tried to bring the stack up. Started Docker Desktop.
+
+## Known gaps (not yet broken in the wild)
+
+- Scanned statements are read with Tesseract (English only). Tested on rasterised statements, not on real phone
+  photos with glare, skew or handwriting. Every OCR-read statement carries a "Read by OCR" flag.
+- Statements with a single amount column and a Dr/Cr marker are not handled.
+- Rows whose date and amounts sit on different lines are reported as unread, not joined.
+- 100% on the synthetic evals only shows the code agrees with its own generator.
+
+## First run on real statements
+
+Run: `python -m evals.real ~/real-statements --pipeline` (files stay outside the repo; delete them afterwards).
+
+| Bank | Layout feature | Verdict | What failed | Fix |
+|---|---|---|---|---|
+| | | | | |

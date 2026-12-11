@@ -1,0 +1,6 @@
+.venv
+ui
+data
+backups
+.git
+tests

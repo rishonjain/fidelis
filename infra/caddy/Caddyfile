@@ -1,0 +1,11 @@
+{$DOMAIN} {
+	encode gzip
+	request_body {
+		max_size 210MB
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+	reverse_proxy ui:3000
+}

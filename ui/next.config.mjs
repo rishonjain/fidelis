@@ -1,0 +1,20 @@
+// The browser only talks to this server; /api/* is proxied to FastAPI so the session cookie stays same-origin.
+// API_URL is read at build time (rewrites are baked into the build).
+const API_URL = process.env.API_URL || "http://localhost:8000";
+
+export default {
+  poweredByHeader: false,
+  async rewrites() {
+    return [{ source: "/api/:path*", destination: `${API_URL}/:path*` }];
+  },
+  async headers() {
+    return [{
+      source: "/:path*",
+      headers: [
+        { key: "X-Content-Type-Options", value: "nosniff" },
+        { key: "Referrer-Policy", value: "same-origin" },
+        { key: "X-Frame-Options", value: "SAMEORIGIN" },
+      ],
+    }];
+  },
+};

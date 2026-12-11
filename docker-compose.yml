@@ -1,0 +1,99 @@
+x-app: &app
+  build: .
+  restart: unless-stopped
+  env_file:
+    - path: .env
+      required: false
+  environment:
+    DATABASE_URL: postgresql://${POSTGRES_USER:-underwrite}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-underwrite}
+    DATA_DIR: /data
+    DEMO_MODE: ${DEMO_MODE:-1}
+    # Default: Ollama running natively on the host (on a Mac it uses the GPU; in Docker it can't).
+    # On a server, use the in-compose service instead: OLLAMA_URL=http://ollama:11434 with --profile llm
+    OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+    # Hosted option (OpenRouter, OpenCode Zen, ...): LLM_PROVIDER=openai plus the three below. Set LLM_API_KEY in your
+    # shell or your host's secret store, not in a committed file. Prompts leave your machine: synthetic data only.
+    LLM_PROVIDER: ${LLM_PROVIDER:-ollama}
+    LLM_BASE_URL: ${LLM_BASE_URL:-https://openrouter.ai/api/v1}
+    LLM_MODEL: ${LLM_MODEL:-}
+    LLM_FALLBACK_MODELS: ${LLM_FALLBACK_MODELS:-}
+    LLM_API_KEY: ${LLM_API_KEY:-}
+  extra_hosts:
+    - "host.docker.internal:host-gateway"  # makes the host reachable on Linux too
+  volumes:
+    - appdata:/data
+  depends_on:
+    db:
+      condition: service_healthy
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-underwrite}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-underwrite}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-underwrite}"]
+      interval: 10s
+      retries: 5
+
+  api:
+    <<: *app
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      retries: 3
+
+  worker:
+    <<: *app
+    command: ["python", "-m", "api.worker"]
+
+  ui:
+    build:
+      context: ui
+      args:
+        API_URL: http://api:8000
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      - api
+
+  # Local model. Start with: docker compose --profile llm up -d
+  # then pull models once: docker compose exec ollama ollama pull qwen2.5:7b && ... pull nomic-embed-text
+  ollama:
+    image: ollama/ollama
+    profiles: ["llm"]
+    restart: unless-stopped
+    volumes:
+      - ollama:/root/.ollama
+
+  # HTTPS on a server. Start with: docker compose --profile prod up -d (set DOMAIN in .env)
+  caddy:
+    image: caddy:2
+    profiles: ["prod"]
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddydata:/data
+    depends_on:
+      - ui
+
+volumes:
+  pgdata:
+  appdata:
+  ollama:
+  caddydata:

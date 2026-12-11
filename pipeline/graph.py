@@ -1,0 +1,115 @@
+"""LangGraph pipeline: classify -> parse -> categorise -> metrics -> policy -> memo."""
+import time
+from typing import TypedDict
+
+from langgraph.graph import END, START, StateGraph
+
+from parsers.bureau import parse_bureau
+from parsers.pdf import classify, open_pdf, tamper_signals, was_ocr
+from parsers.statement import parse_statement
+from pipeline import memo, metrics, policy
+from pipeline.categorise import categorise
+
+
+class State(TypedDict, total=False):
+    documents: list
+    applicant: dict
+    rules: dict
+    overrides: dict
+    statements: dict
+    bureau: dict
+    rows: list
+    metrics: dict
+    flags: list
+    checks: list
+    memo: dict
+
+
+ZERO = {"calls": 0, "tokens_in": 0, "tokens_out": 0}
+
+
+def build_graph(use_llm, retrieve, steps):
+    def timed(name, fn):
+        def node(state):
+            t = time.perf_counter()
+            try:
+                update, usage = fn(state)
+            except Exception as e:
+                steps.append({"step": name, "ms": int((time.perf_counter() - t) * 1000), **ZERO, "ok": False,
+                              "error": f"{type(e).__name__}: {e}"})
+                raise
+            steps.append({"step": name, "ms": int((time.perf_counter() - t) * 1000),
+                          "tokens_in": usage["tokens_in"], "tokens_out": usage["tokens_out"],
+                          "calls": usage["calls"], "ok": True, "error": None})
+            return update
+        return node
+
+    def classify_docs(s):
+        docs = []
+        for d in s["documents"]:
+            pdf = open_pdf(d["path"], d.get("password"))
+            docs.append({**d, "doc_type": classify(pdf), "pages": pdf.page_count, "tamper": tamper_signals(pdf), "ocr": was_ocr(pdf)})
+        return {"documents": docs}, ZERO
+
+    def parse_docs(s):
+        statements, rows, bureau = {}, [], {}
+        for d in s["documents"]:
+            pdf = open_pdf(d["path"], d.get("password"))
+            if d["doc_type"] == "bank_statement":
+                p = parse_statement(pdf)
+                for r in p.pop("rows"):
+                    rows.append({**r, "doc_id": d["doc_id"]})
+                statements[d["doc_id"]] = {**p, "tamper": d["tamper"], "ocr": d.get("ocr", False)}
+            elif d["doc_type"] == "bureau_report" and not bureau:
+                bureau = {**parse_bureau(pdf), "doc_id": d["doc_id"]}
+        return {"statements": statements, "rows": rows, "bureau": bureau}, ZERO
+
+    def categorise_rows(s):
+        usage = categorise(s["rows"], s["applicant"].get("employer"), use_llm=use_llm)
+        return {"rows": s["rows"]}, usage
+
+    def compute_metrics(s):
+        m, flags = metrics.compute(s["rows"], s["statements"], s["bureau"], s["applicant"], s.get("overrides"))
+        return {"metrics": m, "flags": flags}, ZERO
+
+    def check_policy(s):
+        return {"checks": policy.check(s["metrics"], s["rules"], retrieve)}, ZERO
+
+    def write_memo(s):
+        text, status, problems, usage = memo.narrative(s["metrics"], s["checks"], s["flags"], use_llm)
+        return {"memo": memo.build(s["applicant"], s["metrics"], s["checks"], s["flags"], text, status, problems)}, usage
+
+    g = StateGraph(State)
+    # Node names must differ from state keys.
+    names = [(fn.__name__, fn) for fn in (classify_docs, parse_docs, categorise_rows, compute_metrics,
+                                          check_policy, write_memo)]
+    for name, fn in names:
+        g.add_node(name, timed(name, fn))
+    g.add_edge(START, names[0][0])
+    for (a, _), (b, _) in zip(names, names[1:]):
+        g.add_edge(a, b)
+    g.add_edge(names[-1][0], END)
+    return g.compile()
+
+
+def run_pipeline(documents, applicant, rules=None, overrides=None, use_llm=True, retrieve=None):
+    """documents: [{doc_id, path, password?}]. Returns (final state, steps)."""
+    steps = []
+    state = build_graph(use_llm, retrieve, steps).invoke({
+        "documents": documents, "applicant": applicant, "rules": rules or policy.DEFAULT_RULES,
+        "overrides": overrides or {},
+    })
+    return state, steps
+
+
+def analyse(rows, statements, bureau, applicant, rules, overrides=None, retrieve=None, old_memo=None):
+    """Recompute numbers, checks and memo from stored data after an officer edit. No LLM call:
+    the previous summary is kept only if it still matches the new numbers."""
+    m, flags = metrics.compute(rows, statements, bureau, applicant, overrides)
+    checks = policy.check(m, rules, retrieve)
+    text, status, problems = None, "not generated", []
+    if old_memo and old_memo.get("narrative"):
+        problems = memo.verify(old_memo["narrative"], m, checks)
+        text, status = (None, "removed after edit") if problems else (old_memo["narrative"], "verified")
+    return {"metrics": m, "flags": flags, "checks": checks,
+            "memo": memo.build(applicant, m, checks, flags, text, status, problems)}

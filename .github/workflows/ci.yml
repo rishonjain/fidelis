@@ -1,0 +1,47 @@
+name: ci
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: python -m pytest -q tests
+      - run: python -m evals.run --n 30 --seed 7   # fails the build if accuracy drops
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-report
+          path: evals/report.json
+
+  ui:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ui
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci
+      - run: npm run build
+
+  # Deploy is manual on purpose: run it from the Actions tab after review.
+  # Needs repository secrets DEPLOY_HOST, DEPLOY_USER, DEPLOY_SSH_KEY.
+  deploy:
+    if: github.event_name == 'workflow_dispatch'
+    needs: [python, ui]
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          install -m 600 /dev/null key && echo "${{ secrets.DEPLOY_SSH_KEY }}" > key
+          ssh -i key -o StrictHostKeyChecking=accept-new ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }} \
+            'cd /srv/loan-prep && git pull --ff-only && docker compose --profile prod --profile llm up -d --build'
