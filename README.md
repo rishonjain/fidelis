@@ -30,7 +30,7 @@ MCP server (read-only tools) ─► same database
 | `mcp_server/` | Read-only MCP tools: `list_cases`, `get_case_summary`, `recompute_foir`, `check_policy`, `list_red_flags` |
 | `ui/` | Next.js app: landing page, case queue, case review with highlighted statement pages and clickable citations, overrides, decisions, evals, monitoring. Also builds as a static showcase (see below) |
 | `evals/` | Synthetic statement and bureau generator with true values, the eval runner, `real.py` (diagnose real statements) and `llm_check.py` (test the model connection) |
-| `tests/` | 23 tests: core logic, real-bank layouts, OCR, hosted-LLM provider |
+| `tests/` | 26 tests: core logic, real-bank layouts, OCR, hosted-LLM provider, summary checks |
 | `infra/` | Caddy config, encrypted backup script |
 
 ## Run locally
@@ -146,15 +146,22 @@ numbers and dropped if anything doesn't match, which matters more with smaller f
 ## Static showcase (Vercel)
 
 **Try it:** the site's `/try` page lets anyone upload a statement (and bureau report) and get the memo back. It runs
-`pipeline/analyze.py` in a Vercel Python function (`ui/api/analyze.py`): stateless, rules-only (no language model is
-called on uploads), nothing stored, 4 files / 4 MB / 30 pages max. Scanned PDFs are refused there because Vercel has
-no Tesseract. The same function is exposed by the full stack as `POST /analyze`.
+`pipeline/analyze.py` in a Vercel Python function (`ui/api/analyze.py`). Nothing is stored. When the production
+environment has a hosted model key, uploads are labelled by the model and get a written summary; the summary is
+dropped if any number in it doesn't match a computed value. If the model fails, the result is rules-only and the page
+says so. Limits: 4 files, 4 MB, 30 pages per file. Scanned PDFs are refused because Vercel has no Tesseract. The same
+function is exposed by the full stack as `POST /analyze`.
+
+**Deployment on Vercel:** production is `https://fidelis-lilac.vercel.app`, deployed by CI from `main`. Preview
+deploys (one per pull request) are rules-only: the model key is set for production only, so previews don't use the
+free daily quota. Vercel's own GitHub integration is disconnected, so CI is the only thing that deploys.
 
 **CI/CD** (`.github/workflows/ci.yml`): every push and pull request runs the tests (with Tesseract), the 30-case
 eval, both UI builds and a smoke test of the Try it function. A pull request into `main` gets a Vercel preview deploy
 with its link commented on the PR; a push to `main` deploys to production and then checks the live site. It needs one
 repository secret, `VERCEL_TOKEN`. To deploy by hand instead: `cd ui && python3 vendor.py && npx vercel deploy --prod`
-(Vercel only uploads `ui/`, so the pipeline is copied in first).
+(Vercel only uploads `ui/`, so the pipeline is copied in first). The CI test jobs run the same checks you can run locally:
+`pytest`, `evals.run`, and the two UI builds.
 
 `ui/public/demo/` is a recording of the 30 demo cases, so the UI can be hosted with no backend. Build it with
 `NEXT_PUBLIC_STATIC=1` (set in `ui/vercel.json`). To regenerate after changing the data:
