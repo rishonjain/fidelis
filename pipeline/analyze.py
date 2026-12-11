@@ -11,6 +11,7 @@ from pipeline import llm
 from pipeline.graph import run_pipeline
 
 MAX_FILES, MAX_BYTES, MAX_PAGES = 4, 4_000_000, 30  # 4 MB is also Vercel's request-body limit
+MAX_SCAN_PAGES = 6  # OCR takes a few seconds a page; keeps a run inside the hosted function's time limit
 KEYS = ("statements", "bureau", "metrics", "flags", "checks", "memo")
 
 
@@ -25,7 +26,7 @@ def analyze(files, applicant, password=None):
     if len(files) > MAX_FILES or sum(len(b) for _, b in files) > MAX_BYTES:
         raise BadInput(f"Up to {MAX_FILES} PDFs and 4 MB in total.")
     with tempfile.TemporaryDirectory() as tmp:
-        docs = []
+        docs, scanned = [], 0
         for i, (name, data) in enumerate(files, 1):
             if not data.startswith(b"%PDF"):
                 raise BadInput(f"{name} is not a PDF.")
@@ -44,8 +45,11 @@ def analyze(files, applicant, password=None):
                 try:
                     tessdata_dir()
                 except RuntimeError:
-                    raise BadInput(f"{name} looks scanned. Reading scans needs OCR, which this hosted tool doesn't run; "
-                                   "use the full stack.") from None
+                    raise BadInput(f"{name} looks scanned, and OCR isn't available here.") from None
+                scanned += pdf.page_count
+                if scanned > MAX_SCAN_PAGES:
+                    raise BadInput(f"Scanned PDFs are read page by page, so they're limited to {MAX_SCAN_PAGES} pages "
+                                   "in total here. Upload fewer pages, or a text PDF.")
             docs.append({"doc_id": i, "path": path, "password": password or None})
         use_llm = llm.available()
         state, steps = run_pipeline(docs, applicant, use_llm=use_llm)

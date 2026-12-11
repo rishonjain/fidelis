@@ -39,6 +39,9 @@ jobs:
           sleep 4
           curl -sf -F files=@ui/public/demo/pdfs/21.pdf -F files=@ui/public/demo/pdfs/22.pdf -F name="Priya Das" -F emi=4800 \
             http://127.0.0.1:8001 | python -c "import json, sys; r = json.load(sys.stdin); assert r['metrics']['foir']['value'] > 0 and r['transactions'] > 0, r; print('function ok:', r['transactions'], 'rows')"
+          python -m evals.scan_sample /tmp/scan.pdf   # image-only copy of a demo statement
+          curl -sf -F files=@/tmp/scan.pdf -F name="Priya Das" -F emi=4800 http://127.0.0.1:8001 \
+            | python -c "import json, sys; r = json.load(sys.stdin); assert r['metrics']['monthly_income']['value'] == 79500 and any(f['code'] == 'ocr_read' for f in r['flags']), r; print('scan ok:', r['transactions'], 'rows by OCR')"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -70,6 +73,7 @@ jobs:
       pull-requests: write
     steps:
       - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr-eng   # language data vendor.py bundles for OCR
       - run: python3 ui/vendor.py
       - name: Deploy preview
         id: deploy
@@ -91,6 +95,7 @@ jobs:
       url: ${{ env.SITE }}
     steps:
       - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr-eng   # language data vendor.py bundles for OCR
       - run: python3 ui/vendor.py
       - name: Deploy to production
         working-directory: ui
