@@ -32,6 +32,7 @@ jobs:
       - run: pip install -r requirements.txt
       - run: python -m pytest -q tests
       - run: python -m evals.run --n 30 --seed 7   # fails the build if accuracy drops
+      - run: python -m evals.run --n 10 --seed 7 --scan --report evals/report-scan.json   # same, on image-only scans (OCR)
       - name: Smoke-test the Try it function (rules-only, as it runs on Vercel without a key)
         run: |
           python ui/vendor.py
@@ -46,7 +47,7 @@ jobs:
         if: always()
         with:
           name: eval-report
-          path: evals/report.json
+          path: evals/report*.json
 
   ui:
     runs-on: ubuntu-latest

@@ -7,6 +7,7 @@ data/app/
 data/synthetic/
 backups/
 evals/report.json
+evals/report-scan.json
 ui/node_modules/
 ui/.next/
 ui/next-env.d.ts

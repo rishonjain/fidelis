@@ -44,17 +44,24 @@ def build_graph(use_llm, retrieve, steps):
             return update
         return node
 
+    opened = {}  # path -> open PDF, so a scan is OCR'd once per run, not once per step
+
+    def pdf_of(d):
+        if d["path"] not in opened:
+            opened[d["path"]] = open_pdf(d["path"], d.get("password"))
+        return opened[d["path"]]
+
     def classify_docs(s):
         docs = []
         for d in s["documents"]:
-            pdf = open_pdf(d["path"], d.get("password"))
+            pdf = pdf_of(d)
             docs.append({**d, "doc_type": classify(pdf), "pages": pdf.page_count, "tamper": tamper_signals(pdf), "ocr": was_ocr(pdf)})
         return {"documents": docs}, ZERO
 
     def parse_docs(s):
         statements, rows, bureau = {}, [], {}
         for d in s["documents"]:
-            pdf = open_pdf(d["path"], d.get("password"))
+            pdf = pdf_of(d)
             if d["doc_type"] == "bank_statement":
                 p = parse_statement(pdf)
                 for r in p.pop("rows"):
