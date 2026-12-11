@@ -24,6 +24,16 @@ Add to it whenever something breaks. The section at the bottom is for the first 
 - *Fix:* look in the standard Homebrew and Debian folders (or `TESSDATA_PREFIX`). The Docker image installs
   `tesseract-ocr-eng`.
 
+**Scanned statements: late payments disappeared, a name flagged wrongly, and OCR ran twice.**
+- *Saw:* the first `--scan` eval (every PDF turned into an image-only scan) scored 83% on max days past due and 86%
+  precision on name mismatch, and took 8 s a case.
+- *Why:* OCR read every value correctly but broke each bureau table row across several lines, and the parser expected one
+  account per line, so "Max DPD 12m 30" was never matched and the score fell back to 0 (risk understated). Separately,
+  it read the capital I in "Iyer" as a lowercase l. And the classify and parse steps each opened, and so OCR'd, every file.
+- *Fix:* the bureau parser rejoins lines that OCR split before a "|"; name matching treats I and l as one letter; each PDF
+  is opened once per run (8.1 s to 4.1 s a case). CI now runs a 10-case scan eval so this cannot regress quietly.
+- *Lesson:* a perfect score on clean PDFs says nothing about scans. Test the input people will actually upload.
+
 **The app would have reported the LLM as online with no model installed.**
 - *Why:* the health check only asked whether Ollama answered, not whether the chat model was pulled.
 - *Fix:* `available()` now checks the model is in Ollama's list.
