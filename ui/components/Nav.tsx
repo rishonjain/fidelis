@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { api, STATIC } from "@/lib/api";
 import { Pill } from "@/components/ui";
 
-const LINKS = [["/", "Product"], ["/cases", "Demo"], ["/how-it-works", "How it works"], ["/evals", "Evals"], ["/admin", "Monitoring"]];
+const LINKS = [["/", "Product"], ["/try", "Try it"], ["/cases", "Demo"], ["/how-it-works", "How it works"], ["/evals", "Evals"], ["/admin", "Monitoring"]];
 
 export default function Nav() {
   const path = usePathname();
@@ -23,8 +23,8 @@ export default function Nav() {
       </nav>
       {STATIC && <Pill tone="info">Read-only showcase</Pill>}
       {stats && !STATIC && (
-        <Pill tone={stats.llm ? "good" : "neutral"} title={stats.llm ? "Local model online" : "Local model offline: rules-only mode"}>
-          Model: {stats.llm ? "local LLM" : "rules-only"}
+        <Pill tone={stats.llm ? "good" : "neutral"} title={stats.llm ? "Language model online" : "Language model off: rules-only mode"}>
+          Model: {stats.llm ? "LLM on" : "rules-only"}
         </Pill>
       )}
     </header>

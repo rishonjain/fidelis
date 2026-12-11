@@ -2,8 +2,9 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { api, caseState, inr, pct } from "@/lib/api";
-import { CountUp, Meter, Pill } from "@/components/ui";
+import { api, caseState } from "@/lib/api";
+import { CountUp, Pill } from "@/components/ui";
+import { MemoCard } from "@/components/MemoCard";
 
 const PAINS = [
   ["Statements arrive locked and unlike each other.", "Password-protected PDFs, a different column layout for every bank, and pages that don't add up."],
@@ -15,9 +16,9 @@ const PAINS = [
 const PRODUCTS = [
   { name: "Underwriter", tag: "A senior analyst's checks, on every file.",
     body: "Computes income, existing EMIs, FOIR, average balance and bureau conduct in code, tests each against your credit policy and drafts the memo. Every figure links to the statement page it came from.",
-    proof: "avg_ms", proofLabel: "Per file in the live demo" },
+    proof: "avg_ms", proofLabel: "Per file, rules-only pipeline" },
   { name: "Statement Reader", tag: "Bank statements and bureau reports, read and checked.",
-    body: "Unlocks password-protected PDFs, finds the column layout, reads every row and re-checks the running balance. Flags PDFs edited after they were issued and names that don't match the application.",
+    body: "Unlocks password-protected PDFs, reads scanned statements with OCR (and says so), finds the column layout, reads every row and re-checks the running balance. Flags PDFs edited after they were issued and names that don't match the application.",
     proof: "transactions", proofLabel: "Transactions read in the demo" },
   { name: "Officer Console", tag: "The officer stays in charge.",
     body: "Override a number with a reason, recategorise a transaction, record approve, refer or reject. Decided files lock, and every action lands in the audit log.",
@@ -36,7 +37,7 @@ const AUDIENCES = [
   { name: "Digital lenders", line: "App-based lending at volume, with a regulated partner.",
     ticks: ["The regulated lender makes and records every decision", "Reasons and overrides kept in an audit log", "API and MCP access for your own tools"] },
   { name: "Small finance & co-op banks", line: "Consistent credit checks across every branch.",
-    ticks: ["Runs on your own servers; no data leaves", "Optional local language model, no outside API calls", "The same policy applied to every file"] },
+    ticks: ["Runs on your own servers; no data leaves", "Optional local language model; hosted models only for synthetic demos", "The same policy applied to every file"] },
 ];
 
 const DOCS = [
@@ -52,7 +53,7 @@ const TRUST = [
   ["The officer decides", "The system never approves or rejects. It prepares the file; a person signs."],
   ["Built for RBI's digital lending rules", "Decisions, reasons and overrides are recorded against a named officer."],
   ["Built with the DPDP Act in mind", "PAN, Aadhaar and account numbers are masked before the model or logs see them."],
-  ["Runs inside your walls", "Docker on your servers, an optional local model, data stays in India."],
+  ["Runs inside your walls", "Docker on your servers. The language model is optional and can run locally, so data stays in India."],
   ["No protected attributes", "Gender, religion, caste and marital status are never read or used."],
 ];
 
@@ -87,7 +88,8 @@ export default function Product() {
         <p>Fidelis turns bank statements and bureau reports into decision-ready credit memos for NBFCs,
           digital lenders and banks. Every number is cited to its page. Your credit officer makes every call.</p>
         <div className="row" style={{ marginTop: 32 }}>
-          <Link href="/cases" className="button light">Open the demo</Link>
+          <Link href="/try" className="button light">Try it with your file</Link>
+          <Link href="/cases" className="button outline">Open the demo</Link>
           <Link href="/how-it-works" className="button outline">How it works</Link>
         </div>
         <div className="figures">
@@ -202,49 +204,6 @@ export default function Product() {
           <Link href="/evals" className="button outline">See the evals</Link>
         </div>
       </section>
-    </div>
-  );
-}
-
-function MemoCard({ c }: { c: any }) {
-  if (!c?.result) return <div className="skeleton" style={{ minHeight: 420 }} />;
-  const m = c.result.metrics;
-  const foirCheck = c.result.checks.find((x: any) => x.rule === "max_foir");
-  const limit = foirCheck?.threshold ?? 0.5;
-  const hot = m.foir.value > limit;
-  const st = caseState({ status: c.status, decision: c.decision, fails: c.result.checks.filter((x: any) => x.status === "fail").length, flags: c.result.flags });
-  return (
-    <div className="card memo-card">
-      <div className="file-line">
-        <span className="eyebrow">Draft memo · <span style={{ color: "var(--accent)" }}>FILE-{String(c.id).padStart(4, "0")}</span></span>
-        <div className="spacer" />
-        <Pill tone={st.tone}>{st.label}</Pill>
-      </div>
-      <div className="serif" style={{ fontSize: 26, marginTop: 14 }}>{c.applicant_name}</div>
-      <div className="eyebrow" style={{ marginTop: 4 }}>{c.declared_employer} · Proposed EMI {inr(Number(c.proposed_emi))}</div>
-      <div className="rec">
-        <b style={hot ? { color: "var(--warn)" } : undefined}>{pct(m.foir.value)}</b>
-        <span className="eyebrow">FOIR · income {inr(m.monthly_income.value)}</span>
-      </div>
-      <Meter value={m.foir.value} limit={limit} hot={hot} scale={["0%", `Policy max ${pct(limit).replace(".0", "")}`, "100%"]} />
-      <div style={{ marginTop: 18 }}>
-        {c.result.checks.slice(0, 4).map((ch: any) => (
-          <div key={ch.rule} className="check">
-            <span className="label">{ch.label}</span>
-            <Pill tone={ch.status === "pass" ? "good" : ch.status === "fail" ? "bad" : "warn"}>{ch.status}</Pill>
-          </div>
-        ))}
-      </div>
-      <div style={{ marginTop: 14 }}>
-        {c.result.flags.slice(0, 2).map((f: any, i: number) => (
-          <div key={i} className={`flag sev-${f.severity}`} style={{ cursor: "default" }}>
-            <span className="ico">{f.severity === "low" ? "i" : "!"}</span>
-            <span className="body">{f.message}</span>
-            {f.refs[0] && <span className="ref">p.{f.refs[0].page}</span>}
-          </div>
-        ))}
-      </div>
-      <div className="eyebrow" style={{ marginTop: 10 }}>Live from the demo · synthetic applicant</div>
     </div>
   );
 }

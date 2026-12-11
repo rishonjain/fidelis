@@ -44,4 +44,4 @@ jobs:
       - run: |
           install -m 600 /dev/null key && echo "${{ secrets.DEPLOY_SSH_KEY }}" > key
           ssh -i key -o StrictHostKeyChecking=accept-new ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }} \
-            'cd /srv/loan-prep && git pull --ff-only && docker compose --profile prod --profile llm up -d --build'
+            'cd /srv/fidelis && git pull --ff-only && docker compose --profile prod --profile llm up -d --build'

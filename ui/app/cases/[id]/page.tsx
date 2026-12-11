@@ -278,7 +278,7 @@ function Summary({ res }: { res: any }) {
       <div className="row">
         <h2 style={{ margin: 0 }}>Analyst summary</h2>
         <Pill tone="neutral" title={memo.narrative_problems?.join("; ") || undefined}>
-          {memo.narrative_status === "removed" ? "LLM summary removed: failed number check" : "Written from computed values (local model offline)"}
+          {memo.narrative_status === "removed" ? "LLM summary removed: failed number check" : "Written from computed values (language model off)"}
         </Pill>
       </div>
       <p className="summary">{text}</p>

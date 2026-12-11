@@ -168,6 +168,19 @@ def demo_reset(u=Depends(current_user)):
         return {"cases": reset(c)}
 
 
+@app.post("/analyze")
+async def analyze_files(files: list[UploadFile] = File(...), name: str = Form(""), employer: str = Form(""),
+                        emi: float = Form(0), password: str = Form(""), u=Depends(current_user)):
+    """One-shot, nothing stored: the same function the hosted Try it page runs."""
+    from pipeline.analyze import BadInput, analyze
+    try:
+        return analyze([(f.filename or "file.pdf", await f.read()) for f in files],
+                       {"name": name.strip()[:120], "employer": employer.strip()[:120], "proposed_emi": max(0.0, min(emi, 1e7))},
+                       password or None)
+    except BadInput as e:
+        raise HTTPException(400, str(e))
+
+
 @app.post("/cases")
 async def create_case(applicant_name: str = Form(..., min_length=2, max_length=120),
                       declared_employer: str = Form("", max_length=120),
