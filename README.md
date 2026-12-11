@@ -30,7 +30,7 @@ MCP server (read-only tools) ─► same database
 | `mcp_server/` | Read-only MCP tools: `list_cases`, `get_case_summary`, `recompute_foir`, `check_policy`, `list_red_flags` |
 | `ui/` | Next.js app: landing page, case queue, case review with highlighted statement pages and clickable citations, overrides, decisions, evals, monitoring. Also builds as a static showcase (see below) |
 | `evals/` | Synthetic statement and bureau generator with true values, the eval runner, `real.py` (diagnose real statements) and `llm_check.py` (test the model connection) |
-| `tests/` | 23 tests: core logic, real-bank layouts, OCR, hosted-LLM provider |
+| `tests/` | 26 tests: core logic, real-bank layouts, OCR, hosted-LLM provider, summary checks |
 | `infra/` | Caddy config, encrypted backup script |
 
 ## Run locally
@@ -57,11 +57,15 @@ Without a model, everything works in rules-only mode; the memo has no written su
 
     .venv/bin/python -m pytest -q tests
     .venv/bin/python -m evals.run --n 30          # add --llm to include the language model
+    .venv/bin/python -m evals.run --n 30 --scan   # every PDF turned into an image-only scan first, so OCR runs
     .venv/bin/python -m evals.llm_check           # one tiny request; explains why a hosted model fails
 
 Latest 30-case run with a hosted free model on: every field at 100% accuracy and every flag at 100% precision
 and recall, about 16.7 s and 4.4k tokens per case (the free model may have been a fallback; see `WHAT_BROKE.md`).
-Rules-only takes about 50 ms per case.
+Rules-only takes about 70 ms per case. On image-only scans (OCR on) the same 30 cases also score 100% on every field
+and flag, at about 4 s per case; the tamper flag isn't scored there, since a scan has no producer or dates. That run
+caught and fixed three OCR bugs (a bureau table split across lines hid late payments, "Iyer" read as "lyer" raised a
+false name mismatch, and OCR ran twice per document); see `WHAT_BROKE.md`. CI runs a 10-case scan eval on every push.
 
 The eval fails (exit 1) if any field drops below 95% accuracy or any flag below 90% precision or recall.
 CI runs both on every push (`.github/workflows/ci.yml`).
@@ -109,6 +113,10 @@ the memory for a 7B one. Free VMs change often (Oracle's Always Free needs a car
 - Bureau parsing reads the synthetic layout only. Real CIBIL, Experian, CRIF and Equifax reports each need a parser.
 - Salary slips and ITR or Form 16 are classified but not parsed.
 - OCR (Tesseract) reads scanned statements and flags them "Read by OCR", but it is only tested on synthetic scans.
+  The hosted Try it page reads up to 3 scanned pages per run, to stay inside the function's time limit.
+- Income is modelled for salaried applicants from bank statements and a bureau report. There is no self-employed path.
+- The hosted site is the static UI plus one Python function. RAG (pgvector policy quotes) and monitoring over real
+  traffic need the full stack, which is not deployed to a cloud.
 - The real-statement run (`python -m evals.real`) has not been done yet; results will go in `WHAT_BROKE.md`.
 - Tracing UI (Langfuse) is not included; step timings and token counts are in `step_runs` and the Admin page.
 - Before real borrower data: an NDA, a data-processing agreement, and a check of current RBI digital-lending and DPDP requirements.
@@ -146,15 +154,23 @@ numbers and dropped if anything doesn't match, which matters more with smaller f
 ## Static showcase (Vercel)
 
 **Try it:** the site's `/try` page lets anyone upload a statement (and bureau report) and get the memo back. It runs
-`pipeline/analyze.py` in a Vercel Python function (`ui/api/analyze.py`): stateless, rules-only (no language model is
-called on uploads), nothing stored, 4 files / 4 MB / 30 pages max. Scanned PDFs are read by OCR there too (up to 6 scanned
-pages): PyMuPDF has Tesseract built in and needs only the English data file, which `ui/vendor.py` bundles. The same function is exposed by the full stack as `POST /analyze`.
+`pipeline/analyze.py` in a Vercel Python function (`ui/api/analyze.py`). Nothing is stored. When the production
+environment has a hosted model key, uploads are labelled by the model and get a written summary; the summary is
+dropped if any number in it doesn't match a computed value. If the model fails, the result is rules-only and the page
+says so. Limits: 4 files, 4 MB, 30 pages per file. Scanned PDFs are read by OCR too, up to 3 scanned pages in total:
+PyMuPDF has Tesseract built in and needs only the English data file, which `ui/vendor.py` bundles. The same
+function is exposed by the full stack as `POST /analyze`.
+
+**Deployment on Vercel:** production is `https://fidelis-lilac.vercel.app`, deployed by CI from `main`. Preview
+deploys (one per pull request) are rules-only: the model key is set for production only, so previews don't use the
+free daily quota. Vercel's own GitHub integration is disconnected, so CI is the only thing that deploys.
 
 **CI/CD** (`.github/workflows/ci.yml`): every push and pull request runs the tests (with Tesseract), the 30-case
 eval, both UI builds and a smoke test of the Try it function. A pull request into `main` gets a Vercel preview deploy
 with its link commented on the PR; a push to `main` deploys to production and then checks the live site. It needs one
 repository secret, `VERCEL_TOKEN`. To deploy by hand instead: `cd ui && python3 vendor.py && npx vercel deploy --prod`
-(Vercel only uploads `ui/`, so the pipeline is copied in first).
+(Vercel only uploads `ui/`, so the pipeline is copied in first). The CI test jobs run the same checks you can run locally:
+`pytest`, `evals.run`, and the two UI builds.
 
 `ui/public/demo/` is a recording of the 30 demo cases, so the UI can be hosted with no backend. Build it with
 `NEXT_PUBLIC_STATIC=1` (set in `ui/vercel.json`). To regenerate after changing the data:
@@ -163,5 +179,10 @@ repository secret, `VERCEL_TOKEN`. To deploy by hand instead: `cd ui && python3 
 docker compose run --rm --no-deps -v "$PWD/ui/public/demo:/out" -v "$PWD/api/export_static.py:/app/api/export_static.py:ro" api python -m api.export_static /out
 ```
 
-`ui/public/evals-llm.json` is a saved `python -m evals.run --n 30 --llm --report ...` run, shown on the static Evals page.
+`ui/public/evals-llm.json` and `ui/public/evals-ocr.json` are saved `python -m evals.run --n 30 --llm --report ...` and
+`--scan --report ...` runs, shown with the rules-only run on the static Evals page.
+
+The 30 demo cases carry model-written summaries, added without Docker or a database by
+`LLM_PROVIDER=openai LLM_MODEL=... LLM_API_KEY=... .venv/bin/python -m api.regen_memos`. It keeps a summary only if every
+number in it checks out, and skips cases that already have one.
 The static site is read-only: uploads, decisions, overrides and policy edits need the full stack.

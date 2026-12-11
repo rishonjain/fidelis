@@ -23,8 +23,8 @@ jobs:
   python:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -43,7 +43,7 @@ jobs:
           python -m evals.scan_sample /tmp/scan.pdf   # image-only copy of a demo statement
           curl -sf -F files=@/tmp/scan.pdf -F name="Priya Das" -F emi=4800 http://127.0.0.1:8001 \
             | python -c "import json, sys; r = json.load(sys.stdin); assert r['metrics']['monthly_income']['value'] == 79500 and any(f['code'] == 'ocr_read' for f in r['flags']), r; print('scan ok:', r['transactions'], 'rows by OCR')"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: eval-report
@@ -55,8 +55,8 @@ jobs:
       run:
         working-directory: ui
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
@@ -73,7 +73,7 @@ jobs:
       contents: read          # setting permissions replaces the defaults, so checkout needs this spelled out
       pull-requests: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr-eng   # language data vendor.py bundles for OCR
       - run: python3 ui/vendor.py
       - name: Deploy preview
@@ -95,7 +95,7 @@ jobs:
       name: production
       url: ${{ env.SITE }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr-eng   # language data vendor.py bundles for OCR
       - run: python3 ui/vendor.py
       - name: Deploy to production
