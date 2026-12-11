@@ -1,6 +1,6 @@
-"""Vercel function behind the site's "Try it" page. Stateless: reads the upload, runs the rules-only
-pipeline in memory and returns JSON. No storage, no language model, no logging of file contents.
-The pipeline code is copied into _core/ by ui/vendor.py before every deploy."""
+"""Vercel function behind the site's "Try it" page. Stateless: reads the upload, runs the pipeline in memory
+(with the language model if one is configured, and OCR for scans) and returns JSON. No storage, no logging of
+file contents. The pipeline code and OCR language data are copied into _core/ by ui/vendor.py before every deploy."""
 import json
 import os
 import sys
@@ -10,6 +10,9 @@ from http.server import BaseHTTPRequestHandler
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, "_core"), os.path.dirname(os.path.dirname(HERE))]  # deployed copy, then repo root
+TESSDATA = os.path.join(HERE, "_core", "tessdata")
+if os.path.exists(os.path.join(TESSDATA, "eng.traineddata")):
+    os.environ.setdefault("TESSDATA_PREFIX", TESSDATA)  # PyMuPDF's built-in OCR needs only this file
 
 from pipeline.analyze import MAX_BYTES, BadInput, analyze  # noqa: E402
 

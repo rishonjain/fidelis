@@ -113,7 +113,7 @@ export default function Try() {
                onDrop={(e) => { e.preventDefault(); setOver(false); add(e.dataTransfer.files); }}>
             <p>Drag PDFs here, or <label className="link" style={{ color: "var(--accent)", cursor: "pointer" }}>choose files
               <input type="file" accept="application/pdf" multiple hidden onChange={(e) => add(e.target.files)} /></label></p>
-            <p className="muted small">Up to 4 PDFs, 4 MB in total. Scanned (image-only) statements aren&apos;t read in this hosted version.</p>
+            <p className="muted small">Up to 4 PDFs, 4 MB in total. Scanned statements are read by OCR (up to 6 pages, and slower).</p>
           </div>
           {files.length > 0 && (
             <ul>{files.map((f, i) => (
