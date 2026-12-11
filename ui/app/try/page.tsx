@@ -104,7 +104,7 @@ export default function Try() {
           {error && <div className="error" role="alert">{error}</div>}
           <div className="row">
             <button className="primary" disabled={busy || !ok}>{busy ? "Reading files…" : "Analyse"}</button>
-            <span className="muted small">Nothing is stored. No language model is called on uploads.</span>
+            <span className="muted small">Nothing is stored. Account numbers, PAN and phone numbers are masked before the language model sees any text.</span>
           </div>
         </form>
       )}
@@ -122,10 +122,11 @@ function Result({ res, form, reset }: { res: any; form: any; reset: () => void }
     <div className="stack">
       <div className="row">
         <button className="ghost" onClick={reset}>← Try another file</button>
+        <Pill tone={res.llm?.used ? "good" : "neutral"}>{res.llm?.used ? `Language model: ${res.llm.model_labels} rows labelled · ${res.llm.tokens} tokens` : res.llm?.configured ? "Language model busy: rules-only result" : "Rules-only"}</Pill>
         <span className="muted small">{res.documents.map((d: any) => `${d.filename} (${d.doc_type.replace("_", " ")}, ${d.pages} pp)`).join(" · ")} · {res.transactions} transactions read</span>
       </div>
       <div className="two">
-        <MemoCard c={c} footer="Your file · rules-only, nothing stored" />
+        <MemoCard c={c} footer={res.llm?.used ? "Your file · rules plus language model, nothing stored" : "Your file · rules-only, nothing stored"} />
         <div className="card stack">
           <h2>Numbers</h2>
           <div className="grid">
@@ -164,6 +165,14 @@ function Result({ res, form, reset }: { res: any; form: any; reset: () => void }
           ))}
         </div>
       </div>
+      {["verified", "removed"].includes(res.memo?.narrative_status) && (
+        <div className="card stack">
+          <h2>Written summary <Pill tone={res.memo.narrative ? "good" : "warn"}>{res.memo.narrative ? "Numbers verified" : "Removed: failed the number check"}</Pill></h2>
+          {res.memo.narrative ? <p className="serif" style={{ fontSize: 18, lineHeight: 1.55, margin: 0 }}>{res.memo.narrative}</p>
+            : <p className="muted">The model&apos;s summary quoted a number that didn&apos;t match the computed values, so it was dropped.</p>}
+          <div className="muted small">Written by the language model from the computed numbers only, then checked figure by figure.</div>
+        </div>
+      )}
       <p className="muted small">The system prepares the file; a credit officer decides. This result is a draft, not a lending decision.</p>
     </div>
   );

@@ -111,3 +111,24 @@ def test_end_to_end_and_recompute(cases):
                   {"monthly_income": {"value": t["monthly_income"] * 2, "reason": "test"}})
     assert res["metrics"]["foir"]["value"] < state["metrics"]["foir"]["value"]
     assert res["metrics"]["monthly_income"]["overridden"]["original"] == t["monthly_income"]
+
+
+def test_verify_ignores_time_spans_but_not_figures():
+    from pipeline import memo
+    m = {"monthly_income": {"value": 79500.0}, "foir": {"value": 0.0604}}
+    assert memo.verify("Income is 79,500 with no cash deposits in the last 30 days over 6 months.", m, []) == []
+    assert memo.verify("Income is 80,500 over 30 days.", m, [])  # 80,500 still fails
+
+
+def test_verify_ignores_field_names():
+    from pipeline import memo
+    m = {"monthly_income": {"value": 79500.0}}
+    assert memo.verify("Income 79,500 and cash_deposits_30d of 0.", m, []) == []
+
+
+def test_model_sees_formatted_figures_and_they_verify():
+    from pipeline import memo
+    m = {"monthly_income": {"value": 79500.0}, "foir": {"value": 0.0604}, "abb": {"value": 231675.3}}
+    assert memo._fmt("monthly_income", 79500.0) == "Rs 79,500.00"
+    assert memo._fmt("foir", 0.0604) == "6.0%"
+    assert memo.verify("Income Rs 79,500.00, FOIR 6.0%, average balance Rs 2,31,675.30.", m, []) == []

@@ -1,11 +1,13 @@
-"""Stateless one-shot run for the public "Try it" tool: PDFs in, result out. Nothing is stored, and the
-language model is never called, so an uploaded file goes nowhere but this process's temp folder."""
+"""Stateless one-shot run for the public "Try it" tool: PDFs in, result out. Nothing is stored.
+The language model is used only if one is configured (LLM_PROVIDER/LLM_MODEL/LLM_API_KEY); narrations are
+PII-masked before any call, and if the model fails the run falls back to rules-only."""
 import os
 import tempfile
 
 import fitz
 
 from parsers.pdf import needs_ocr, tessdata_dir
+from pipeline import llm
 from pipeline.graph import run_pipeline
 
 MAX_FILES, MAX_BYTES, MAX_PAGES = 4, 4_000_000, 30  # 4 MB is also Vercel's request-body limit
@@ -45,9 +47,13 @@ def analyze(files, applicant, password=None):
                     raise BadInput(f"{name} looks scanned. Reading scans needs OCR, which this hosted tool doesn't run; "
                                    "use the full stack.") from None
             docs.append({"doc_id": i, "path": path, "password": password or None})
-        state, _ = run_pipeline(docs, applicant, use_llm=False)
+        use_llm = llm.available()
+        state, steps = run_pipeline(docs, applicant, use_llm=use_llm)
     out = {k: state[k] for k in KEYS}
     out["documents"] = [{"doc_id": d["doc_id"], "filename": files[d["doc_id"] - 1][0], "doc_type": d["doc_type"],
                          "pages": d["pages"], "tamper": d["tamper"]} for d in state["documents"]]
     out["transactions"] = len(state["rows"])
+    tokens = sum(s["tokens_in"] + s["tokens_out"] for s in steps)
+    out["llm"] = {"configured": use_llm, "used": tokens > 0, "tokens": tokens,
+                  "model_labels": sum(r.get("category_source") == "llm" for r in state["rows"])}
     return out
