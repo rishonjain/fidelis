@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { MemoCard } from "@/components/MemoCard";
 import { Pill } from "@/components/ui";
+import { useScrollReveal, Words } from "@/components/motion";
 import { FLAG_LABELS, inr, pct, SEVERITY_TONE } from "@/lib/api";
 
 const SAMPLES = [
@@ -79,7 +80,7 @@ export default function Try() {
     <div className="stack" style={{ maxWidth: 980, margin: "0 auto" }}>
       <div style={{ marginTop: 48 }}>
         <Pill tone="info">Try it · no sign-up</Pill>
-        <h1 style={{ margin: "12px 0 8px", fontSize: 40, letterSpacing: "-0.03em" }}>Upload a file. Get the memo.</h1>
+        <h1 style={{ margin: "12px 0 8px", fontSize: 40, letterSpacing: "-0.03em" }} aria-label="Upload a file. Get the memo."><Words>Upload a file.</Words> <Words start={3}>Get the memo.</Words></h1>
         <p className="muted" style={{ maxWidth: 640 }}>Drop in a bank statement and, if you have it, a credit bureau report. Fidelis reads them,
           works out income, EMIs and FOIR, checks them against a default credit policy and flags what an officer should look at.</p>
       </div>
@@ -145,8 +146,9 @@ function Result({ res, form, reset }: { res: any; form: any; reset: () => void }
   const m = res.metrics;
   const c = { applicant_name: form.name, declared_employer: form.employer || "Employer not stated", proposed_emi: form.emi || 0, status: "ready", decision: null, result: res };
   const page = (refs: any[]) => (refs?.length ? `p.${refs[0].page}` : "");
+  useScrollReveal(".try-r > .card", ".try-r > .row, .try-r .two > *, .try-r > .card", { base: 60 });
   return (
-    <div className="stack">
+    <div className="stack try-r">
       <div className="row">
         <button className="ghost" onClick={reset}>← Try another file</button>
         <Pill tone={res.llm?.used ? "good" : "neutral"}>{res.llm?.used ? `Language model: ${res.llm.model_labels} rows labelled · ${res.llm.tokens} tokens` : res.llm?.configured ? "Language model busy: rules-only result" : "Rules-only"}</Pill>

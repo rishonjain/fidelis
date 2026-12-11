@@ -27,10 +27,11 @@ export function Words({ children, start = 0 }: { children: string; start?: numbe
  * Elements already on screen are left alone, so nothing is ever hidden that the visitor can't scroll to.
  * `introSelector` elements (the hero) animate in once on load instead, after the headline.
  */
-export function useScrollReveal(selector: string, introSelector?: string) {
+export function useScrollReveal(selector: string, introSelector?: string, opts: { ready?: boolean; base?: number } = {}) {
+  const { ready = true, base = 450 } = opts; // ready: wait for data; base: ms before the first intro element
   useEffect(() => {
-    if (reduced()) return;
-    const all = [...document.querySelectorAll<HTMLElement>(selector)];
+    if (reduced() || !ready) return;
+    const all = selector ? [...document.querySelectorAll<HTMLElement>(selector)] : [];
     const below = all.filter((el) => el.getBoundingClientRect().top > window.innerHeight * 0.9);
     const arm = (el: HTMLElement, delay: number) => { el.classList.add("rv", "rv-hide"); el.style.setProperty("--d", `${delay}ms`); };
     const done = (el: HTMLElement) => setTimeout(() => { el.classList.remove("rv"); el.style.removeProperty("--d"); }, 1400);
@@ -52,7 +53,7 @@ export function useScrollReveal(selector: string, introSelector?: string) {
     window.addEventListener("resize", onScroll);
 
     const intro = introSelector ? [...document.querySelectorAll<HTMLElement>(introSelector)] : [];
-    intro.forEach((el, i) => arm(el, 450 + i * 110));
+    intro.forEach((el, i) => arm(el, base + i * 90));
     const t = setTimeout(() => intro.forEach((el) => { el.classList.remove("rv-hide"); done(el); }), 60);
 
     return () => {
@@ -62,7 +63,7 @@ export function useScrollReveal(selector: string, introSelector?: string) {
       window.removeEventListener("resize", onScroll);
       [...below, ...intro].forEach((el) => { el.classList.remove("rv", "rv-hide"); el.style.removeProperty("--d"); });
     };
-  }, [selector, introSelector]);
+  }, [selector, introSelector, ready, base]);
 }
 
 /** 0 to 1: how far the viewport's reading line has travelled down the element. */
