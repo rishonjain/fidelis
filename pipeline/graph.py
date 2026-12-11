@@ -76,7 +76,7 @@ def build_graph(use_llm, retrieve, steps):
         return {"rows": s["rows"]}, usage
 
     def compute_metrics(s):
-        m, flags = metrics.compute(s["rows"], s["statements"], s["bureau"], s["applicant"], s.get("overrides"))
+        m, flags = metrics.compute(s["rows"], s["statements"], s["bureau"], s["applicant"], s.get("overrides"), s["rules"])
         return {"metrics": m, "flags": flags}, ZERO
 
     def check_policy(s):
@@ -112,7 +112,7 @@ def run_pipeline(documents, applicant, rules=None, overrides=None, use_llm=True,
 def analyse(rows, statements, bureau, applicant, rules, overrides=None, retrieve=None, old_memo=None):
     """Recompute numbers, checks and memo from stored data after an officer edit. No LLM call:
     the previous summary is kept only if it still matches the new numbers."""
-    m, flags = metrics.compute(rows, statements, bureau, applicant, overrides)
+    m, flags = metrics.compute(rows, statements, bureau, applicant, overrides, rules)
     checks = policy.check(m, rules, retrieve)
     text, status, problems = None, "not generated", []
     if old_memo and old_memo.get("narrative"):

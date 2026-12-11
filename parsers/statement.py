@@ -7,7 +7,7 @@ reference numbers in the narration.
 import re
 from datetime import date, datetime
 
-from parsers.pdf import lines
+from parsers.pdf import lines, was_ocr
 
 ALIASES = {
     "date": {"date", "txn", "tran"},
@@ -97,12 +97,20 @@ def parse_statement(doc):
     elif rows:
         opening = round(rows[0]["balance"] + rows[0]["debit"] - rows[0]["credit"], 2)
 
-    errors, prev = [], opening
+    errors, repaired, prev = [], [], opening
+    ocr = was_ocr(doc)
     for i, r in enumerate(rows):
         r["idx"] = i
         if prev is not None and abs(prev - r["debit"] + r["credit"] - r["balance"]) > 0.01:
-            errors.append({"idx": i, "page": r["page"], "expected": round(prev - r["debit"] + r["credit"], 2),
-                           "found": r["balance"]})
+            want = round(prev - r["debit"] + r["credit"], 2)
+            nxt = rows[i + 1] if i + 1 < len(rows) else None
+            # OCR can drop digits from one printed balance. If the next row still follows from the computed balance,
+            # this one cell is the misread. Only for scans: on a text PDF the same mismatch may be a real edit.
+            if ocr and nxt and abs(want - nxt["debit"] + nxt["credit"] - nxt["balance"]) <= 0.01:
+                repaired.append({"idx": i, "page": r["page"], "read": r["balance"], "used": want})
+                r["balance"] = want
+            else:
+                errors.append({"idx": i, "page": r["page"], "expected": want, "found": r["balance"]})
         prev = r["balance"]
 
     start = parse_date(period.group(1)) if period else (rows[0]["date"] if rows else None)
@@ -114,6 +122,7 @@ def parse_statement(doc):
         "opening_balance": opening,
         "rows": rows,
         "balance_errors": errors,
+        "balance_repaired": repaired,
         "skipped": skipped,
     }
 

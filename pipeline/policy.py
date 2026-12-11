@@ -7,6 +7,8 @@ DEFAULT_RULES = {
     "max_enquiries_6m": 4,
     "min_monthly_income": 20000,
     "max_bounces": 0,
+    "se_income_factor": 0.30,  # self-employed: share of median monthly business credits counted as income
+    "se_max_foir": 0.45,       # self-employed: stricter FOIR limit, as income is an estimate
 }
 
 CHECKS = [
@@ -26,6 +28,8 @@ def check(metrics, rules, retrieve=None):
         if rule not in rules:
             continue
         value, limit = metrics.get(metric, {}).get("value"), rules[rule]
+        if rule == "max_foir" and metrics.get("income_type", {}).get("value") == "self_employed":
+            limit, label = rules.get("se_max_foir", DEFAULT_RULES["se_max_foir"]), "FOIR (self-employed)"
         if value is None:
             status = "review"
         else:

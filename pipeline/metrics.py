@@ -50,7 +50,22 @@ def _abb(rows, opening, start, end):
     return round(total / n, 2) if n else None
 
 
-def compute(rows, statements, bureau, applicant, overrides=None):
+SE_FACTOR = 0.30  # default share of business credits counted as income; the lender sets it (policy se_income_factor)
+NOT_INCOME = {"loan_disbursal", "refund", "own_transfer"}  # credits that are not business turnover
+
+
+def _statement_months(statements):
+    months = []
+    for s in statements.values():
+        if s.get("period") and s["period"][0]:
+            d, end = to_date(s["period"][0]).replace(day=1), to_date(s["period"][1])
+            while d <= end:
+                months.append(d.strftime("%Y-%m"))
+                d = (d + timedelta(days=32)).replace(day=1)
+    return sorted(set(months))
+
+
+def compute(rows, statements, bureau, applicant, overrides=None, rules=None):
     """rows: categorised transactions with doc_id. statements: {doc_id: parse meta}. Returns (metrics, flags)."""
     overrides = overrides or {}
     m, flags = {}, []
@@ -64,6 +79,33 @@ def compute(rows, statements, bureau, applicant, overrides=None):
         by_month[_month(r["date"])] += _f(r["credit"])
     income = statistics.median(by_month.values()) if by_month else None
     m["monthly_income"] = {"value": income, "refs": _refs(salary), "detail": {"by_month": dict(sorted(by_month.items()))}}
+
+    # Income type: declared by the officer or applicant, otherwise read from the statement. Salaried income is the
+    # median salary credit. Self-employed income is a share of the median monthly business credits (banking turnover),
+    # because there is no salary line to read; it is an estimate and is flagged for ITR or GST confirmation.
+    declared = (applicant.get("income_type") or "").lower().replace("-", "_")
+    income_type = declared if declared in ("salaried", "self_employed") else ("salaried" if len(by_month) >= 3 else "self_employed")
+    m["income_type"] = {"value": income_type, "refs": [], "detail": {"declared": declared in ("salaried", "self_employed")}}
+    turnover_rows, turnover, turnover_by_month, factor = [], {}, {}, None
+    if income_type == "self_employed":
+        factor = float((rules or {}).get("se_income_factor", SE_FACTOR))
+        turnover_rows = [r for r in rows if _f(r["credit"]) > 0 and r["category"] not in NOT_INCOME]
+        for r in turnover_rows:
+            turnover_by_month[_month(r["date"])] = turnover_by_month.get(_month(r["date"]), 0.0) + _f(r["credit"])
+        span = _statement_months(statements) or sorted(turnover_by_month)
+        turnover = {mo: round(turnover_by_month.get(mo, 0.0), 2) for mo in span}  # a month with no credits counts as zero
+        median_turnover = statistics.median(turnover.values()) if turnover else None
+        m["monthly_turnover"] = {"value": median_turnover, "refs": _refs(turnover_rows),
+                                 "detail": {"by_month": turnover, "excluded": sorted(NOT_INCOME)}}
+        m["income_factor"] = {"value": factor, "refs": []}
+        m["monthly_income"] = {"value": round(median_turnover * factor, 2) if median_turnover is not None else None,
+                               "refs": _refs(turnover_rows),
+                               "detail": {"basis": "business_turnover", "by_month": turnover,
+                                          "rule": "median monthly business credits x income factor"}}
+        cash_in = sum(_f(r["credit"]) for r in turnover_rows if r["category"] == "cash_deposit")
+        total_in = sum(_f(r["credit"]) for r in turnover_rows)
+        m["cash_share_of_credits"] = {"value": round(cash_in / total_in, 4) if total_in else 0.0,
+                                      "refs": _refs([r for r in turnover_rows if r["category"] == "cash_deposit"])}
 
     # Recurring EMIs: same narration (long reference numbers removed) in 2+ different months.
     groups = defaultdict(list)
@@ -134,6 +176,10 @@ def compute(rows, statements, bureau, applicant, overrides=None):
             flag("unparsed_lines", "medium", f"{len(s['skipped'])} lines look like transactions but could not be read; "
                  "income and obligations may be understated",
                  [{"doc_id": doc_id, "page": x["page"]} for x in s["skipped"][:6]])
+        if s.get("balance_repaired"):
+            e = s["balance_repaired"]
+            flag("balance_repaired", "medium", f"{len(e)} balance figure(s) misread by OCR were corrected from the running "
+                 "balance; check them against the page image", [{"doc_id": doc_id, "page": x["page"]} for x in e[:6]])
         if s.get("balance_errors"):
             e = s["balance_errors"]
             flag("balance_mismatch", "high", f"{len(e)} rows where the running balance does not add up",
@@ -141,10 +187,24 @@ def compute(rows, statements, bureau, applicant, overrides=None):
     if bureau.get("name") and not names_match(name, bureau["name"]):
         flag("name_mismatch", "high", f"Bureau name '{bureau['name']}' does not match applicant '{name}'", m["score"]["refs"])
     employer = (applicant.get("employer") or "").upper().split()
-    if salary and employer and not any(employer[0] in r["narration"].upper() for r in salary):
+    if income_type == "salaried" and salary and employer and not any(employer[0] in r["narration"].upper() for r in salary):
         flag("employer_mismatch", "medium", f"Salary credits do not mention declared employer '{applicant['employer']}'",
              _refs(salary, 3))
-    if not salary:
+    if income_type == "self_employed":
+        pct_f = round(factor * 100)
+        flag("income_estimated", "medium",
+             f"Self-employed: monthly income is estimated at {pct_f}% of median monthly business credits; "
+             "confirm with ITR or GST returns", m["monthly_income"]["refs"][:3])
+        if not m["income_type"]["detail"]["declared"]:
+            flag("income_type_inferred", "low", "No salary credits found, so the applicant was treated as self-employed")
+        vals = list(turnover.values())
+        if vals and statistics.median(vals) and min(vals) < 0.4 * statistics.median(vals):
+            flag("uneven_turnover", "medium", "Business credits swing a lot between months; check seasonality or a gap in trading",
+                 m["monthly_turnover"]["refs"][:3])
+        if m["cash_share_of_credits"]["value"] > 0.4:
+            flag("cash_heavy", "medium", "Over 40% of business credits are cash deposits, which are hard to verify",
+                 m["cash_share_of_credits"]["refs"][:3])
+    elif not salary:
         flag("no_salary", "high", "No salary credits found")
     else:
         months = set()
@@ -164,7 +224,7 @@ def compute(rows, statements, bureau, applicant, overrides=None):
     disb = [r for r in rows if r["category"] == "loan_disbursal"]
     if disb:
         flag("new_loans", "medium", f"{len(disb)} credit(s) from digital lenders", _refs(disb))
-    if inc and m["cash_deposits_30d"]["value"] >= 0.5 * inc:
+    if income_type != "self_employed" and inc and m["cash_deposits_30d"]["value"] >= 0.5 * inc:
         flag("cash_spike", "medium", "Cash deposits in the last 30 days are at least half a month's income", _refs(cash))
     unknown = [r for r in rows if r["category"] == "unknown"]
     if unknown:

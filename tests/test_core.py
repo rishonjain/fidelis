@@ -133,3 +133,55 @@ def test_model_sees_formatted_figures_and_they_verify():
     assert memo._fmt("monthly_income", 79500.0) == "Rs 79,500.00"
     assert memo._fmt("foir", 0.0604) == "6.0%"
     assert memo.verify("Income Rs 79,500.00, FOIR 6.0%, average balance Rs 2,31,675.30.", m, []) == []
+
+
+def _se_rows(credits_by_month):
+    """Rows for a self-employed account: [(month, narration, amount)], categorised by the real rules."""
+    rows = []
+    for mo, narr, amt in credits_by_month:
+        rows.append({"date": f"2026-{mo:02d}-10", "narration": narr, "debit": 0, "credit": amt, "balance": 0,
+                     "category": rule_category(narr, 0, amt), "doc_id": 1, "page": 1, "id": len(rows)})
+    return rows
+
+
+def _compute(rows, applicant, rules=None):
+    from pipeline.metrics import compute
+    st = {1: {"period": ["2026-01-01", "2026-03-31"], "opening_balance": 0}}
+    return compute(rows, st, {}, applicant, None, rules)
+
+
+def test_self_employed_income_counts_only_business_credits():
+    rows = _se_rows([(m, "NEFT CR-1-ORION INVOICE 12", 100000) for m in (1, 2, 3)] +
+                    [(1, "KREDITBEE LOAN DISBURSAL", 50000), (2, "UPI/1/REFUND FROM AMAZON", 9000),
+                     (3, "NEFT CR TRF FROM OWN ACCOUNT", 40000)])  # none of these three is income
+    m, flags = _compute(rows, {"name": "A", "income_type": "self_employed", "proposed_emi": 5000})
+    assert m["monthly_turnover"]["value"] == 100000
+    assert m["monthly_income"]["value"] == 30000  # 30% of the median month
+    assert "income_estimated" in {f["code"] for f in flags}
+    assert m["foir"]["value"] == round(5000 / 30000, 4)
+
+
+def test_income_factor_comes_from_policy_and_missing_months_count_as_zero():
+    rows = _se_rows([(1, "NEFT CR-1-ORION INVOICE 1", 90000), (2, "NEFT CR-1-ORION INVOICE 2", 90000)])  # March is empty
+    m, flags = _compute(rows, {"name": "A", "income_type": "self_employed"}, {"se_income_factor": 0.5})
+    assert m["monthly_turnover"]["value"] == 90000 and m["monthly_income"]["value"] == 45000
+    assert "uneven_turnover" in {f["code"] for f in flags}
+
+
+def test_income_type_is_inferred_from_salary_credits():
+    sal = _se_rows([(m, "NEFT CR-ACME-SALARY", 50000) for m in (1, 2, 3)])
+    assert _compute(sal, {"name": "A"})[0]["income_type"]["value"] == "salaried"
+    biz = _se_rows([(m, "NEFT CR-1-ORION INVOICE 1", 80000) for m in (1, 2, 3)])
+    m, flags = _compute(biz, {"name": "A"})
+    assert m["income_type"]["value"] == "self_employed" and "income_type_inferred" in {f["code"] for f in flags}
+    assert _compute(biz, {"name": "A", "income_type": "self_employed"})[1] and \
+        "income_type_inferred" not in {f["code"] for f in _compute(biz, {"name": "A", "income_type": "self_employed"})[1]}
+
+
+def test_self_employed_uses_stricter_foir_limit_and_memo_may_quote_the_factor():
+    m = {"foir": {"value": 0.47}, "income_type": {"value": "self_employed"}, "income_factor": {"value": 0.3}}
+    c = [x for x in check(m, DEFAULT_RULES) if x["rule"] == "max_foir"][0]
+    assert c["status"] == "fail" and c["threshold"] == 0.45  # 0.47 passes the salaried 0.5 limit
+    m["income_type"]["value"] = "salaried"
+    assert [x for x in check(m, DEFAULT_RULES) if x["rule"] == "max_foir"][0]["status"] == "pass"
+    assert memo.verify("Income is estimated at 30% of business credits.", m, [c]) == []

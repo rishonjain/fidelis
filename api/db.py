@@ -90,7 +90,7 @@ def recompute(c, case_id):
     res = case["result"]
     rules = c.execute("SELECT rules FROM policy WHERE id = 1").fetchone()["rules"]
     applicant = {"name": case["applicant_name"], "employer": case["declared_employer"],
-                 "proposed_emi": float(case["proposed_emi"])}
+                 "proposed_emi": float(case["proposed_emi"]), "income_type": case.get("income_type")}
     statements = {int(k): v for k, v in res["statements"].items()}
     out = analyse(case_rows(c, case_id), statements, res["bureau"], applicant, rules, case["overrides"],
                   make_retriever(c), res.get("memo"))

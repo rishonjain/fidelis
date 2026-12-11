@@ -46,6 +46,8 @@ export const FLAG_LABELS: Record<string, string> = {
   bounces: "Bounce", betting: "Betting", cash_spike: "Cash spike", name_mismatch: "Name mismatch",
   pdf_tamper: "PDF edited", balance_mismatch: "Balance error", unparsed_lines: "Unread lines", ocr_read: "Read by OCR", employer_mismatch: "Employer mismatch",
   no_salary: "No salary", salary_gap: "Salary gap", new_loans: "New loans", uncategorised: "Uncategorised",
+  income_estimated: "Income estimated", income_type_inferred: "Income type inferred", uneven_turnover: "Uneven turnover",
+  cash_heavy: "Cash-heavy credits", balance_repaired: "Balance repaired",
 };
 
 export type Tone = "good" | "warn" | "bad" | "info" | "neutral";

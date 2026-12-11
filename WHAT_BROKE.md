@@ -34,6 +34,17 @@ Add to it whenever something breaks. The section at the bottom is for the first 
   is opened once per run (8.1 s to 4.1 s a case). CI now runs a 10-case scan eval so this cannot regress quietly.
 - *Lesson:* a perfect score on clean PDFs says nothing about scans. Test the input people will actually upload.
 
+**Self-employed scans: OCR dropped digits from a balance, and one rejected edit check was almost silenced.**
+- *Saw:* on scanned self-employed statements the average balance was off by 1 to 3% in 2 of 14 cases. One printed
+  balance, "20,21,342.00", had been read as "342.00".
+- *Why:* these accounts carry balances in the tens of lakhs, so a dropped digit moves the average. The running-balance
+  check caught it and raised "balance mismatch", but the wrong balance still fed the average.
+- *Fix:* on scans only, if one printed balance disagrees but the next row follows from the computed balance, the single
+  cell is corrected and a "balance repaired" flag is raised. On a text PDF the same mismatch stays a high-severity error,
+  because there it could be a real edit; a test pins that. A second case lost two whole rows to OCR and is still
+  flagged, not repaired, as it should be.
+- *Lesson:* a fix for OCR must not weaken the check that catches tampering. Scope it to the input that needs it.
+
 **The app would have reported the LLM as online with no model installed.**
 - *Why:* the health check only asked whether Ollama answered, not whether the chat model was pulled.
 - *Fix:* `available()` now checks the model is in Ollama's list.

@@ -47,7 +47,8 @@ class handler(BaseHTTPRequestHandler):
                 return self.reply(413, {"detail": "Files are too large: up to 4 MB in total."})
             fields, files = read_form(self.headers.get("Content-Type", ""), self.rfile.read(n))
             applicant = {"name": fields.get("name", "").strip()[:120], "employer": fields.get("employer", "").strip()[:120],
-                         "proposed_emi": max(0.0, min(float(fields.get("emi") or 0), 10_000_000))}
+                         "proposed_emi": max(0.0, min(float(fields.get("emi") or 0), 10_000_000)),
+                         "income_type": fields.get("income_type") if fields.get("income_type") in ("salaried", "self_employed") else None}
             self.reply(200, analyze(files, applicant, fields.get("password") or None))
         except BadInput as e:
             self.reply(400, {"detail": str(e)})

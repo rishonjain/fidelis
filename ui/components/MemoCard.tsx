@@ -21,7 +21,7 @@ export function MemoCard({ c, footer = "Live from the demo · synthetic applican
       <div className="eyebrow" style={{ marginTop: 4 }}>{c.declared_employer} · Proposed EMI {inr(Number(c.proposed_emi))}</div>
       <div className="rec">
         <b style={hot ? { color: "var(--warn)" } : undefined}>{pct(m.foir.value)}</b>
-        <span className="eyebrow">FOIR · income {inr(m.monthly_income.value)}</span>
+        <span className="eyebrow">FOIR · {m.income_type?.value === "self_employed" ? "est. income" : "income"} {inr(m.monthly_income.value)}</span>
       </div>
       <Meter value={m.foir.value} limit={limit} hot={hot} scale={["0%", `Policy max ${pct(limit).replace(".0", "")}`, "100%"]} />
       <div style={{ marginTop: 18 }}>

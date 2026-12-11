@@ -9,7 +9,7 @@ import { Marquee, useScrollProgress, useScrollReveal, Words } from "@/components
 
 const PAINS = [
   ["Statements arrive locked and unlike each other.", "Password-protected PDFs, a different column layout for every bank, and pages that don't add up."],
-  ["Income hides in the narrations.", "Salary credits, EMIs, bounces and betting apps are buried among hundreds of UPI lines."],
+  ["Income hides in the narrations.", "Salary or business credits, EMIs, bounces and betting apps are buried among hundreds of UPI lines."],
   ["Every file is checked differently.", "FOIR is worked out by hand, and the same policy is applied unevenly across branches and analysts."],
   ["Memos are written by hand.", "Hours per file, numbers re-keyed from PDFs, and no trail from the memo back to the page."],
 ];
@@ -33,8 +33,8 @@ const PRODUCTS = [
 ];
 
 const AUDIENCES = [
-  { name: "NBFCs", line: "Personal and consumer loans to salaried borrowers.",
-    ticks: ["Salary-account statements from any bank layout", "FOIR, score, DPD and enquiry checks against your policy", "A cited memo in seconds, in your template"] },
+  { name: "NBFCs", line: "Personal and consumer loans to salaried and self-employed borrowers.",
+    ticks: ["Salary or business-account statements from any bank layout", "FOIR, score, DPD and enquiry checks against your policy", "A cited memo in seconds, in your template"] },
   { name: "Digital lenders", line: "App-based lending at volume, with a regulated partner.",
     ticks: ["The regulated lender makes and records every decision", "Reasons and overrides kept in an audit log", "API and MCP access for your own tools"] },
   { name: "Small finance & co-op banks", line: "Consistent credit checks across every branch.",
@@ -91,8 +91,8 @@ export default function Product() {
       <section className="band hero">
         <div className="aurora" aria-hidden><i /><i /><i /></div>
         <Pill tone="info">AI pre-underwriting for Indian lenders</Pill>
-        <h1 aria-label="Underwrite any salaried borrower in seconds, not hours.">
-          <Words>Underwrite any salaried borrower</Words><br />
+        <h1 aria-label="Underwrite any borrower in seconds, not hours.">
+          <Words>Underwrite any borrower</Words><br />
           <span className="grad"><Words start={4}>in seconds, not hours.</Words></span>
         </h1>
         <p>Fidelis turns bank statements and bureau reports into decision-ready credit memos for NBFCs,

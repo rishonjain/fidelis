@@ -13,8 +13,8 @@ export default function Evals() {
   const [seed, setSeed] = useState(7);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const [mode, setMode] = useState("llm"); // static site: three recorded runs of the same 30 cases
-  const FILES: Record<string, string> = { llm: "/evals-llm.json", rules: "/demo/evals.json", ocr: "/evals-ocr.json" };
+  const [mode, setMode] = useState("llm"); // static site: four recorded runs of the same 30 cases
+  const FILES: Record<string, string> = { llm: "/evals-llm.json", rules: "/demo/evals.json", ocr: "/evals-ocr.json", se: "/evals-selfemployed.json" };
   const run = (s: number, m = mode) => {
     setBusy(true); setErr("");
     (STATIC ? fetch(FILES[m]).then((x) => x.json()) : api(`/evals?n=30&seed=${s}`)).then(setR).catch((e) => setErr(e.message)).finally(() => setBusy(false));
@@ -34,7 +34,7 @@ export default function Evals() {
       <div className="row" style={{ marginBottom: 20 }}>
         {STATIC ? <>
             <div className="seg">
-              {([["llm", "With the language model"], ["rules", "Rules only"], ["ocr", "Scanned PDFs (OCR)"]] as const).map(([k, label]) => (
+              {([["llm", "With the language model"], ["rules", "Rules only"], ["ocr", "Scanned PDFs (OCR)"], ["se", "Half self-employed"]] as const).map(([k, label]) => (
                 <button key={k} className={mode === k ? "on" : ""} onClick={() => { setMode(k); run(7, k); }}>{label}</button>
               ))}
             </div>
@@ -49,7 +49,7 @@ export default function Evals() {
         <div className="stack">
           <div className="stats">
             <div className="stat"><div className="stat-label">Cases</div><div className="stat-value">{r.cases}</div><div className="stat-sub">Generated for this run</div></div>
-            <div className="stat"><div className="stat-label">Avg time per case</div><div className="stat-value">{r.avg_ms_per_case >= 1000 ? `${(r.avg_ms_per_case / 1000).toFixed(1)} s` : `${r.avg_ms_per_case} ms`}</div><div className="stat-sub">{r.scan ? "Image-only scans, OCR on" : r.llm ? "Rules plus hosted model" : "Rules-only pipeline"}</div></div>
+            <div className="stat"><div className="stat-label">Avg time per case</div><div className="stat-value">{r.avg_ms_per_case >= 1000 ? `${(r.avg_ms_per_case / 1000).toFixed(1)} s` : `${r.avg_ms_per_case} ms`}</div><div className="stat-sub">{r.scan ? "Image-only scans, OCR on" : r.self_employed_share ? `${Math.round(r.self_employed_share * 100)}% self-employed cases` : r.llm ? "Rules plus hosted model" : "Rules-only pipeline"}</div></div>
             <div className="stat"><div className="stat-label">Field misses</div><div className="stat-value">{r.misses.length}</div><div className="stat-sub">Values outside tolerance</div></div>
             <div className="stat"><div className="stat-label">LLM tokens</div><div className="stat-value">{r.llm_tokens}</div><div className="stat-sub">{r.llm ? "Free hosted model, synthetic data only" : "Model off in this run"}</div></div>
           </div>

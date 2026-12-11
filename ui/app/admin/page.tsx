@@ -11,6 +11,8 @@ const RULE_LABELS: Record<string, string> = {
   max_enquiries_6m: "Max enquiries in 6 months",
   min_monthly_income: "Min monthly income (Rs)",
   max_bounces: "Max bounces",
+  se_income_factor: "Self-employed: share of business credits counted as income (0–1)",
+  se_max_foir: "Self-employed: max FOIR (0–1)",
 };
 
 export default function Admin() {
