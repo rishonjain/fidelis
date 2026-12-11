@@ -94,7 +94,7 @@ Build the real eval set from a lender's already-decided files, with their consen
 Point your domain's DNS at the VM; Caddy gets the HTTPS certificate. Add an uptime check on
 `https://your.domain/api/health`. Use a hosted model (`LLM_PROVIDER=openai`) or a 3B local model unless the VM has
 the memory for a 7B one. Free VMs change often (Oracle's Always Free needs a card and was reported cut to
-2 OCPU / 12 GB in 2026), so check current limits. The CI `deploy` job is manual (Actions tab) and needs
+2 OCPU / 12 GB in 2026), so check current limits. The CI `deploy-vm` job is manual (Actions tab) and needs
 `DEPLOY_HOST`, `DEPLOY_USER` and `DEPLOY_SSH_KEY` secrets.
 
 ## MCP
@@ -148,8 +148,13 @@ numbers and dropped if anything doesn't match, which matters more with smaller f
 **Try it:** the site's `/try` page lets anyone upload a statement (and bureau report) and get the memo back. It runs
 `pipeline/analyze.py` in a Vercel Python function (`ui/api/analyze.py`): stateless, rules-only (no language model is
 called on uploads), nothing stored, 4 files / 4 MB / 30 pages max. Scanned PDFs are refused there because Vercel has
-no Tesseract. The same function is exposed by the full stack as `POST /analyze`. Vercel only uploads `ui/`, so copy
-the pipeline in before every deploy: `cd ui && python3 vendor.py && npx vercel deploy --prod`.
+no Tesseract. The same function is exposed by the full stack as `POST /analyze`.
+
+**CI/CD** (`.github/workflows/ci.yml`): every push and pull request runs the tests (with Tesseract), the 30-case
+eval, both UI builds and a smoke test of the Try it function. A pull request into `main` gets a Vercel preview deploy
+with its link commented on the PR; a push to `main` deploys to production and then checks the live site. It needs one
+repository secret, `VERCEL_TOKEN`. To deploy by hand instead: `cd ui && python3 vendor.py && npx vercel deploy --prod`
+(Vercel only uploads `ui/`, so the pipeline is copied in first).
 
 `ui/public/demo/` is a recording of the 30 demo cases, so the UI can be hosted with no backend. Build it with
 `NEXT_PUBLIC_STATIC=1` (set in `ui/vercel.json`). To regenerate after changing the data:
