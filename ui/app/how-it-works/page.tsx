@@ -1,9 +1,11 @@
+"use client";
+import { useScrollReveal } from "@/components/motion";
 import { Pill } from "@/components/ui";
 
 const STEPS = [
-  ["Classify", "Recognises bank statements, bureau reports and salary slips from page text. Flags PDFs that were edited after creation.", "rules"],
+  ["Classify", "Recognises bank statements, bureau reports and salary slips from page text, reading scanned pages with OCR (Tesseract). Flags PDFs that were edited after creation.", "rules"],
   ["Parse", "Finds the Date / Narration / Debit / Credit / Balance header and reads rows by position. Checks the running balance on every row.", "PyMuPDF"],
-  ["Categorise", "Labels salary, EMIs, bounces, betting, cash and UPI with rules. A local model labels only what rules can't, with PII masked.", "rules + local LLM"],
+  ["Categorise", "Labels salary, EMIs, bounces, betting, cash and UPI with rules. A language model (local or hosted) labels only what rules can't, with PII masked.", "rules + LLM"],
   ["Metrics", "Income, EMIs, FOIR, average balance and bounces are computed in Python, never by the model. Every value keeps its source page.", "Python"],
   ["Policy", "The lender's limits are hard checks in code. The policy text is only retrieved (pgvector) to quote next to each check.", "RAG"],
   ["Memo", "A structured memo plus an optional model-written summary that is dropped if any number in it doesn't match.", "verified"],
@@ -18,9 +20,10 @@ const GUARDRAILS = [
   ["Audit trail", "Every view, override, category fix and decision is logged with who, when and why."],
   ["Cost cap", "At most a handful of model calls per case; per-step time and tokens are tracked on the Monitoring page."],
 ];
-const STACK = ["Python", "FastAPI", "LangGraph", "Postgres + pgvector", "Ollama (local LLM)", "MCP server", "Next.js", "Docker", "Caddy"];
+const STACK = ["Python", "FastAPI", "LangGraph", "Postgres + pgvector", "Ollama or any OpenAI-compatible LLM", "Tesseract OCR", "MCP server", "Next.js", "Docker", "Caddy"];
 
 export default function HowItWorks() {
+  useScrollReveal(".flow .node, .section-title, .stats .stat, .chips, .mcp-card");
   return (
     <div>
       <section className="hero page-hero">
@@ -53,7 +56,7 @@ export default function HowItWorks() {
       <div className="chips">{STACK.map((s) => <Pill key={s} tone="info">{s}</Pill>)}</div>
 
       <h2 className="section-title">MCP tools</h2>
-      <div className="card mono small" style={{ lineHeight: 1.9 }}>
+      <div className="card mono small mcp-card" style={{ lineHeight: 1.9 }}>
         list_cases(status) · get_case_summary(case_id) · recompute_foir(case_id, proposed_emi) · check_policy(case_id) · list_red_flags(case_id)
         <div className="muted" style={{ fontFamily: "var(--font-sans)", marginTop: 8 }}>Read-only. An assistant can answer “what would FOIR be at ₹15,000?” without changing the case.</div>
       </div>

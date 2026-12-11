@@ -2,7 +2,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { api, caseState, FLAG_LABELS, inrShort, pct, SEVERITY_TONE } from "@/lib/api";
+import { api, caseState, FLAG_LABELS, inrShort, pct, SEVERITY_TONE, STATIC } from "@/lib/api";
 import { Avatar, CountUp, Meter, Pill } from "@/components/ui";
 
 const GROUPS = [["all", "All"], ["clean", "Clean"], ["review", "Needs review"], ["decided", "Decided"]] as const;
@@ -44,7 +44,7 @@ export default function Cases() {
   return (
     <div>
       <section className="band hero">
-        <Pill tone="info">Live demo · 30 synthetic loan files</Pill>
+        <Pill tone="info">Demo · 30 synthetic loan files</Pill>
         <h1>The underwriting queue.<br /><span className="grad">Open any file to see the memo.</span></h1>
         <p>Every file below was read, checked against the credit policy and drafted by the pipeline. Click a number on
           any memo to see the statement rows behind it.</p>
@@ -66,8 +66,8 @@ export default function Cases() {
         </div>
         <div className="spacer" />
         <input placeholder="Search applicant or employer" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search" />
-        {stats?.demo && <button className="ghost" onClick={reset} disabled={resetting}>{resetting ? "Resetting…" : "Reset demo"}</button>}
-        <Link href="/cases/new" className="button">New case</Link>
+        {stats?.demo && !STATIC && <button className="ghost" onClick={reset} disabled={resetting}>{resetting ? "Resetting…" : "Reset demo"}</button>}
+        {!STATIC && <Link href="/cases/new" className="button">New case</Link>}
       </div>
 
       {error && <div className="error">{error}</div>}

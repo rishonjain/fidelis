@@ -5,7 +5,10 @@ const API_URL = process.env.API_URL || "http://localhost:8000";
 export default {
   poweredByHeader: false,
   async rewrites() {
-    return [{ source: "/api/:path*", destination: `${API_URL}/:path*` }];
+    // static showcase (NEXT_PUBLIC_STATIC=1) has no backend to proxy to
+    // ANALYZE_URL: point /api/analyze at a local copy of the Vercel function when testing the static build
+    if (process.env.ANALYZE_URL) return [{ source: "/api/analyze", destination: process.env.ANALYZE_URL }];
+    return process.env.NEXT_PUBLIC_STATIC === "1" ? [] : [{ source: "/api/:path*", destination: `${API_URL}/:path*` }];
   },
   async headers() {
     return [{

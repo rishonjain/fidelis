@@ -1,9 +1,14 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { api } from "@/lib/api";
+import { api, READ_ONLY, STATIC } from "@/lib/api";
 
 export default function NewCase() {
+  if (STATIC) return <div className="card" style={{ maxWidth: 720, marginTop: 48 }}><h1>New case</h1><p className="muted">{READ_ONLY}</p></div>;
+  return <NewCaseForm />;
+}
+
+function NewCaseForm() {
   const router = useRouter();
   const [files, setFiles] = useState<File[]>([]);
   const [over, setOver] = useState(false);

@@ -14,7 +14,10 @@ export function Avatar({ name, size = 40 }: { name: string; size?: number }) {
 /** Horizontal level bar with an optional policy-limit marker. value and limit are 0..1 of the scale. */
 export function Meter({ value, limit, hot, scale, big }:
   { value: number | null; limit?: number; hot?: boolean; scale?: [string, string, string]; big?: boolean }) {
-  const w = Math.max(0, Math.min(1, value ?? 0)) * 100;
+  const target = Math.max(0, Math.min(1, value ?? 0)) * 100;
+  const [shown, setShown] = useState(false); // fill grows from 0 the first time the bar appears
+  useEffect(() => { const id = setTimeout(() => setShown(true), 80); return () => clearTimeout(id); }, []);
+  const w = shown ? target : 0;
   return (
     <div>
       <div className={`meter ${big ? "big" : ""}`}>

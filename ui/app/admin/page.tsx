@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { api, pct, when } from "@/lib/api";
+import { api, pct, STATIC, when } from "@/lib/api";
 
 const RULE_LABELS: Record<string, string> = {
   max_foir: "Max FOIR (0–1)",
@@ -21,8 +21,8 @@ export default function Admin() {
     <div className="stack">
       <h1 style={{ margin: "48px 0 8px", fontSize: 40, letterSpacing: "-0.03em" }}>Monitoring</h1>
       {m && <Metrics m={m} />}
-      <PolicyEditor />
-      <Users />
+      {!STATIC && <PolicyEditor />}
+      {!STATIC && <Users />}
     </div>
   );
 }
@@ -34,8 +34,8 @@ function Metrics({ m }: any) {
     <div className="card stack">
       <h2>Monitoring (last 30 days)</h2>
       <div className="grid">
-        <div className="metric"><div className="label">Local model</div>
-          <div className="value">{m.llm_available ? "Online" : "Offline"}</div>
+        <div className="metric"><div className="label">Language model</div>
+          <div className="value">{m.llm_available ? "On" : "Off"}</div>
           <div className="muted small">{m.llm_available ? "" : "Rules-only mode: categories and memo still work"}</div></div>
         <div className="metric"><div className="label">Avg time per case</div>
           <div className="value">{m.per_case?.avg_ms != null ? `${(m.per_case.avg_ms / 1000).toFixed(1)} s` : "—"}</div></div>

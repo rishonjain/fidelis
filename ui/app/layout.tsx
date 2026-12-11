@@ -16,7 +16,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" className={`${sans.variable} ${mono.variable} ${serif.variable}`}>
       <body>
         <Nav />
-        <div className="strip"><span className="tag">DEMO</span>Every person, bank and number here is synthetic. The system prepares files; officers decide.</div>
+        <div className="strip"><span className="tag">DEMO</span>Every person, bank and number here is synthetic. The system prepares files; officers decide.{process.env.NEXT_PUBLIC_STATIC === "1" && " This site is a read-only recording of the live app."}</div>
         <main>{children}</main>
         <footer className="footer">
           Showcase project · all people, banks and numbers are synthetic · the system prepares files, officers decide

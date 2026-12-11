@@ -12,3 +12,4 @@ ui/.next/
 ui/next-env.d.ts
 ui/*.tsbuildinfo
 .pytest_cache/
+ui/.vercel/

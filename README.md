@@ -1,4 +1,6 @@
-# Loan file prep (India, consumer loans)
+# Fidelis: AI pre-underwriting for Indian consumer loans
+
+**Live showcase (read-only, synthetic data): https://fidelis-lilac.vercel.app**
 
 Prepares consumer loan files for credit officers at small NBFCs, MFIs and co-operative banks.
 It reads bank statements and the bureau report, computes income, EMIs, FOIR and banking conduct,
@@ -13,7 +15,8 @@ Browser (Next.js) ─► Caddy (HTTPS) ─► Next.js ─/api─► FastAPI ─�
                                     Worker: LangGraph pipeline ───────┘
                 classify → parse → categorise → metrics → policy → memo
                                      │                        │
-                               Ollama (local model, optional: rules-only without it)
+                  Language model (optional): local Ollama or any OpenAI-compatible API
+                  OCR (Tesseract) reads scanned statements before parsing
 MCP server (read-only tools) ─► same database
 ```
 
@@ -21,18 +24,18 @@ MCP server (read-only tools) ─► same database
 
 | Path | What |
 |---|---|
-| `parsers/` | PDF unlock, document classification, tamper signals, generic column-based statement parser with balance validation, bureau parser |
+| `parsers/` | PDF unlock, OCR for scanned pages, document classification, tamper signals, generic column-based statement parser with balance validation, bureau parser |
 | `pipeline/` | LangGraph pipeline, rules-first categorisation with LLM fallback, metrics (income, EMIs, FOIR, ABB, bounces), policy checks, memo with number verification, PII masking |
 | `api/` | FastAPI app, Postgres schema, background worker (Postgres job queue), audit log, retention purge |
 | `mcp_server/` | Read-only MCP tools: `list_cases`, `get_case_summary`, `recompute_foir`, `check_policy`, `list_red_flags` |
-| `ui/` | Next.js app: cases, upload, case review with PDF viewer and clickable citations, overrides, decisions, admin (monitoring, policy, users) |
-| `evals/` | Synthetic statement and bureau generator with true values, and the eval runner |
-| `tests/` | Unit and end-to-end tests |
+| `ui/` | Next.js app: landing page, case queue, case review with highlighted statement pages and clickable citations, overrides, decisions, evals, monitoring. Also builds as a static showcase (see below) |
+| `evals/` | Synthetic statement and bureau generator with true values, the eval runner, `real.py` (diagnose real statements) and `llm_check.py` (test the model connection) |
+| `tests/` | 23 tests: core logic, real-bank layouts, OCR, hosted-LLM provider |
 | `infra/` | Caddy config, encrypted backup script |
 
 ## Run locally
 
-Needs Docker. Optional: [Ollama](https://ollama.com) for the local model.
+Needs Docker. Optional: [Ollama](https://ollama.com) for a local model, or a hosted API key (see "Choosing the language model").
 
     cp .env.example .env        # set POSTGRES_PASSWORD and BACKUP_PASSPHRASE
     docker compose up -d --build db api worker ui
@@ -44,18 +47,21 @@ Make test files to upload (fake people only):
     .venv/bin/python -m evals.synthetic --n 20 --out data/synthetic
     # each data/synthetic/case_XXX has statement.pdf, bureau.pdf and truth.json (password, true values)
 
-With the local model (slower, better categories and a written summary):
+With a local model (slower, better categories and a written summary), install Ollama natively, then
+`ollama pull qwen2.5:7b && ollama pull nomic-embed-text`. The containers reach it at `host.docker.internal`.
+On a server you can run it in compose instead: `OLLAMA_URL=http://ollama:11434` and `docker compose --profile llm up -d`.
 
-    docker compose --profile llm up -d
-    docker compose exec ollama ollama pull qwen2.5:7b
-    docker compose exec ollama ollama pull nomic-embed-text
-
-Without it, everything works in rules-only mode; the memo has no written summary and policy quotes use keyword search.
+Without a model, everything works in rules-only mode; the memo has no written summary and policy quotes use keyword search.
 
 ## Tests and evals
 
     .venv/bin/python -m pytest -q tests
-    .venv/bin/python -m evals.run --n 30          # add --llm to include the local model
+    .venv/bin/python -m evals.run --n 30          # add --llm to include the language model
+    .venv/bin/python -m evals.llm_check           # one tiny request; explains why a hosted model fails
+
+Latest 30-case run with a hosted free model on: every field at 100% accuracy and every flag at 100% precision
+and recall, about 16.7 s and 4.4k tokens per case (the free model may have been a fallback; see `WHAT_BROKE.md`).
+Rules-only takes about 50 ms per case.
 
 The eval fails (exit 1) if any field drops below 95% accuracy or any flag below 90% precision or recall.
 CI runs both on every push (`.github/workflows/ci.yml`).
@@ -73,26 +79,27 @@ Build the real eval set from a lender's already-decided files, with their consen
 - Every view, edit, override and decision is in the audit log. Decided cases are locked.
 - Borrower files and transactions are deleted `RETENTION_DAYS` after a decision.
 
-## Deploy (always-on server)
+## Deploy
 
-On one Linux VM (for example Oracle Cloud Always Free, Indian region) with Docker:
+**Showcase (no backend, free, no card):** the UI is built from recorded data and hosted on Vercel; see
+"Static showcase" below.
 
-    git clone <your repo> /srv/loan-prep && cd /srv/loan-prep
-    cp .env.example .env   # real values; COOKIE_SECURE=1; DOMAIN=your.domain
-    docker compose --profile prod --profile llm up -d --build
-    crontab -e             # 15 2 * * * cd /srv/loan-prep && ./infra/backup.sh >> backups/backup.log 2>&1
+**Full stack (always-on server):** one Linux VM with Docker and about 2 GB of RAM:
 
-Point your domain's DNS at the VM; Caddy gets the HTTPS certificate. Add an uptime check (for example
-UptimeRobot) on `https://your.domain/api/health`. The CI `deploy` job is manual (Actions tab) and needs
+    git clone <your repo> /srv/fidelis && cd /srv/fidelis
+    cp .env.example .env   # real values; COOKIE_SECURE=1; DOMAIN=your.domain; DEMO_MODE=0 for real use
+    docker compose --profile prod up -d --build
+    crontab -e             # 15 2 * * * cd /srv/fidelis && ./infra/backup.sh >> backups/backup.log 2>&1
+
+Point your domain's DNS at the VM; Caddy gets the HTTPS certificate. Add an uptime check on
+`https://your.domain/api/health`. Use a hosted model (`LLM_PROVIDER=openai`) or a 3B local model unless the VM has
+the memory for a 7B one. Free VMs change often (Oracle's Always Free needs a card and was reported cut to
+2 OCPU / 12 GB in 2026), so check current limits. The CI `deploy` job is manual (Actions tab) and needs
 `DEPLOY_HOST`, `DEPLOY_USER` and `DEPLOY_SSH_KEY` secrets.
-
-Check the current free-tier limits first: in 2026 users reported Oracle cutting Always Free Ampere A1 to
-2 OCPU / 12 GB, which is tight for a 7–8B model plus the app. If so, use a 3B model or run Ollama elsewhere
-(set `OLLAMA_URL`).
 
 ## MCP
 
-    {"mcpServers": {"loan-prep": {"command": "/path/to/.venv/bin/python", "args": ["-m", "mcp_server.server"],
+    {"mcpServers": {"fidelis": {"command": "/path/to/.venv/bin/python", "args": ["-m", "mcp_server.server"],
       "cwd": "/path/to/project", "env": {"DATABASE_URL": "postgresql://..."}}}}
 
 ## Not done yet
@@ -101,7 +108,8 @@ Check the current free-tier limits first: in 2026 users reported Oracle cutting 
   Test it against real, consented, masked statements from SBI, HDFC, ICICI, Axis and Kotak, then fix what breaks.
 - Bureau parsing reads the synthetic layout only. Real CIBIL, Experian, CRIF and Equifax reports each need a parser.
 - Salary slips and ITR or Form 16 are classified but not parsed.
-- Scanned (image-only) PDFs need OCR, which isn't wired in yet.
+- OCR (Tesseract) reads scanned statements and flags them "Read by OCR", but it is only tested on synthetic scans.
+- The real-statement run (`python -m evals.real`) has not been done yet; results will go in `WHAT_BROKE.md`.
 - Tracing UI (Langfuse) is not included; step timings and token counts are in `step_runs` and the Admin page.
 - Before real borrower data: an NDA, a data-processing agreement, and a check of current RBI digital-lending and DPDP requirements.
 
@@ -111,8 +119,6 @@ Check the current free-tier limits first: in 2026 users reported Oracle cutting 
 decided. "Reset demo" on the dashboard (or `POST /demo/reset`) wipes and re-seeds. Anyone who can reach the site
 can upload and decide cases, so never put real statements into a public demo. Set `DEMO_MODE=0` for real use;
 login then uses `ADMIN_EMAIL` / `ADMIN_PASSWORD`.
-
-UI design: Figma file "Underwriting Copilot — Showcase UI" (Dashboard and Case review frames).
 
 ## Testing on real statements
 
@@ -127,9 +133,30 @@ The model is optional; without it every number, check and flag still works.
 | Mode | Set | Data leaves your machine? |
 |---|---|---|
 | Local (default) | `LLM_PROVIDER=ollama`, run Ollama with `qwen2.5:7b` | No |
-| Hosted, free tier | `LLM_PROVIDER=openai`, `LLM_BASE_URL`, `LLM_MODEL`, and `LLM_API_KEY` exported in your shell | Yes |
+| Hosted, free tier | `LLM_PROVIDER=openai`, `LLM_BASE_URL` (default OpenRouter), `LLM_MODEL`, optional `LLM_FALLBACK_MODELS` (comma-separated, OpenRouter only), and `LLM_API_KEY` exported in your shell | Yes |
+
+Never put the key in a file or paste it in chat. Free models can go down: pick one served by more than one
+provider and set a fallback. `python -m evals.llm_check` shows which model answered, or why none did.
 
 Hosted free tiers are rate-limited (OpenRouter: 20 requests a minute, 50 a day until you buy credit) and may keep
 or train on prompts, so use them with the synthetic demo only. Policy-text embeddings always stay local; without
 them, policy quotes fall back to keyword search. Every model-written summary is fact-checked against the computed
 numbers and dropped if anything doesn't match, which matters more with smaller free models.
+
+## Static showcase (Vercel)
+
+**Try it:** the site's `/try` page lets anyone upload a statement (and bureau report) and get the memo back. It runs
+`pipeline/analyze.py` in a Vercel Python function (`ui/api/analyze.py`): stateless, rules-only (no language model is
+called on uploads), nothing stored, 4 files / 4 MB / 30 pages max. Scanned PDFs are refused there because Vercel has
+no Tesseract. The same function is exposed by the full stack as `POST /analyze`. Vercel only uploads `ui/`, so copy
+the pipeline in before every deploy: `cd ui && python3 vendor.py && npx vercel deploy --prod`.
+
+`ui/public/demo/` is a recording of the 30 demo cases, so the UI can be hosted with no backend. Build it with
+`NEXT_PUBLIC_STATIC=1` (set in `ui/vercel.json`). To regenerate after changing the data:
+
+```bash
+docker compose run --rm --no-deps -v "$PWD/ui/public/demo:/out" -v "$PWD/api/export_static.py:/app/api/export_static.py:ro" api python -m api.export_static /out
+```
+
+`ui/public/evals-llm.json` is a saved `python -m evals.run --n 30 --llm --report ...` run, shown on the static Evals page.
+The static site is read-only: uploads, decisions, overrides and policy edits need the full stack.

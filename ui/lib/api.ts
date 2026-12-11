@@ -1,5 +1,15 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+/** Static showcase: no backend. Every GET reads a JSON file written by api/export_static.py. */
+export const STATIC = process.env.NEXT_PUBLIC_STATIC === "1";
+export const READ_ONLY = "This is the read-only showcase. Run the project locally to upload files, override numbers and record decisions.";
+
 export async function api<T = any>(path: string, opts: RequestInit = {}): Promise<T> {
+  if (STATIC) {
+    if (opts.method && opts.method !== "GET") throw new Error(READ_ONLY);
+    const res = await fetch(`/demo/${path.split("?")[0].replace(/^\//, "").replaceAll("/", "-")}.json`);
+    if (!res.ok) throw new Error("Not found");
+    return res.json();
+  }
   const isForm = opts.body instanceof FormData;
   const res = await fetch(`/api${path}`, {
     ...opts,

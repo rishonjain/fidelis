@@ -26,6 +26,20 @@ def pct(x):
     return "—" if x is None else f"{x * 100:.1f}%"
 
 
+MONEY_KEYS = {"monthly_income", "emi_total", "bureau_emi_total", "obligations", "proposed_emi", "abb",
+              "betting_total", "cash_deposits_30d"}
+
+
+def _fmt(key, value):
+    if value is None or isinstance(value, str):
+        return value
+    if key in MONEY_KEYS:
+        return inr(value)
+    if key == "foir":
+        return pct(value)
+    return value
+
+
 def _v(m, k):
     return m.get(k, {}).get("value")
 
@@ -72,14 +86,21 @@ def _allowed_numbers(m, checks):
     return nums
 
 
+FIELD_NAME = re.compile(r"\b[a-z]+(?:_[a-z0-9]+)+\b")
+TIME_SPAN = re.compile(r"\b\d+\s*(?:-\s*)?(?:day|week|month|year)s?\b", re.I)
+
+
 def verify(text, m, checks):
     """Returns a list of problems; empty means the narrative can be shown."""
     problems = []
     allowed = _allowed_numbers(m, checks)
-    for raw in re.findall(r"\d[\d,]*(?:\.\d+)?", text):
+    text = TIME_SPAN.sub("", FIELD_NAME.sub("", text))  # "30 days" and field names like cash_deposits_30d are not figures
+    for hit in re.finditer(r"\d[\d,]*(?:\.\d+)?", text):
+        raw = hit.group()
         n = float(raw.replace(",", ""))
         if not any(abs(n - a) <= max(0.5, 0.005 * abs(a)) for a in allowed):
-            problems.append(f"number {raw} does not match any computed value")
+            near = text[max(0, hit.start() - 25):hit.end() + 15].replace("\n", " ")
+            problems.append(f"number {raw} does not match any computed value (near: ...{near}...)")
     for w in BANNED.findall(text):
         problems.append(f"forbidden word '{w}'")
     return problems
@@ -87,7 +108,8 @@ def verify(text, m, checks):
 
 SYSTEM = ("You write a 3-4 sentence summary of a loan file for an Indian credit officer. Use only the facts "
           "given, and copy numbers exactly. Do not recommend, approve or reject. Do not mention gender, "
-          "religion, caste, age or marital status. Refer to the person as 'the applicant'.")
+          "religion, caste, age or marital status. Refer to the person as 'the applicant'. Use plain words, "
+          "never field names with underscores.")
 
 
 def narrative(m, checks, flags, use_llm=True):
@@ -95,7 +117,7 @@ def narrative(m, checks, flags, use_llm=True):
     usage = {"calls": 0, "tokens_in": 0, "tokens_out": 0}
     if not use_llm:
         return None, "not generated", [], usage
-    facts = {k: v.get("value") for k, v in m.items()}
+    facts = {k: _fmt(k, v.get("value")) for k, v in m.items()}  # the model copies these, so give it the readable form
     facts["policy_checks"] = [{c["label"]: c["status"]} for c in checks]
     facts["red_flags"] = [f["message"] for f in flags if f["severity"] != "low"]
     text, usage = llm.chat(SYSTEM, llm.mask_pii(json.dumps(facts, default=str)))

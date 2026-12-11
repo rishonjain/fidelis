@@ -1,0 +1,43 @@
+{
+  "cases": 30,
+  "llm": true,
+  "field_accuracy": {
+    "monthly_income": 1.0,
+    "emi_total": 1.0,
+    "foir": 1.0,
+    "bounces": 1.0,
+    "abb": 1.0,
+    "score": 1.0,
+    "max_dpd_12m": 1.0
+  },
+  "flags": {
+    "name_mismatch": {
+      "recall": 1.0,
+      "precision": 1.0
+    },
+    "betting": {
+      "recall": 1.0,
+      "precision": 1.0
+    },
+    "cash_spike": {
+      "recall": 1.0,
+      "precision": 1.0
+    },
+    "pdf_tamper": {
+      "recall": 1.0,
+      "precision": 1.0
+    },
+    "bounces": {
+      "recall": 1.0,
+      "precision": 1.0
+    }
+  },
+  "avg_ms_per_case": 16691,
+  "llm_tokens": 132617,
+  "misses": [],
+  "thresholds": {
+    "field_accuracy": 0.95,
+    "flag_recall": 0.9,
+    "flag_precision": 0.9
+  }
+}
