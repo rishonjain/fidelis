@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { MemoCard } from "@/components/MemoCard";
 import { Pill } from "@/components/ui";
 import { FLAG_LABELS, inr, pct, SEVERITY_TONE } from "@/lib/api";
@@ -12,6 +12,31 @@ const SAMPLES = [
 const MONEY = ["monthly_income", "emi_total", "abb", "betting_total", "cash_deposits_30d"];
 const LABELS: Record<string, string> = { monthly_income: "Monthly income", emi_total: "Existing EMIs", foir: "FOIR", abb: "Avg bank balance",
   score: "Bureau score", bounces: "Bounces", betting_total: "Betting debits", cash_deposits_30d: "Cash deposits (30d)", enquiries_6m: "Enquiries (6m)", max_dpd_12m: "Max DPD (12m)" };
+
+// The request is a single call, so these steps advance on a timer that roughly follows the pipeline; the last one waits for the reply.
+const STAGES = ["Reading the PDFs", "Finding the transaction table", "Labelling transactions (rules, then the language model)",
+  "Computing income, EMIs and FOIR", "Checking the credit policy", "Writing and verifying the summary"];
+
+function Processing({ files }: { files: File[] }) {
+  const [t, setT] = useState(0);
+  useEffect(() => { const id = setInterval(() => setT((x) => x + 1), 1000); return () => clearInterval(id); }, []);
+  const stage = Math.min(Math.floor(t / 2), STAGES.length - 1);
+  return (
+    <div className="card stack" role="status" aria-live="polite">
+      <div className="row"><span className="spinner" aria-hidden /><h2 style={{ margin: 0 }}>Analysing {files.length} file{files.length > 1 ? "s" : ""}…</h2>
+        <div className="spacer" /><span className="muted small">{t}s</span></div>
+      <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
+        {STAGES.map((label, i) => (
+          <li key={label} className="row" style={{ padding: "6px 0", opacity: i > stage ? 0.4 : 1 }}>
+            <span style={{ width: 18, textAlign: "center", color: "var(--accent)" }}>{i < stage ? "✓" : i === stage ? "›" : "·"}</span>
+            <span style={{ fontWeight: i === stage ? 600 : 400 }}>{label}</span>
+          </li>
+        ))}
+      </ul>
+      <div className="muted small">Usually 5 to 15 seconds. Free language models can be slower at busy times; if one doesn&apos;t answer, you get the rules-only result instead.</div>
+    </div>
+  );
+}
 
 export default function Try() {
   const [files, setFiles] = useState<File[]>([]);
@@ -59,7 +84,9 @@ export default function Try() {
           works out income, EMIs and FOIR, checks them against a default credit policy and flags what an officer should look at.</p>
       </div>
 
-      {!res && (
+      {busy && <Processing files={files} />}
+
+      {!res && !busy && (
         <form className="card stack" onSubmit={submit}>
           <div>
             <div className="eyebrow">No files handy? Start from a synthetic sample</div>

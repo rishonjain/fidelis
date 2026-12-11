@@ -299,3 +299,7 @@ tr.active td { background: color-mix(in srgb, var(--accent) 7%, #fff); }
   .product .proof { text-align: left; }
   .memo-card { position: static; }
 }
+
+.spinner { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--border, #d8dde3); border-top-color: var(--accent); animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
