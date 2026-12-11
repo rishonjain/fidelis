@@ -5,7 +5,8 @@
 **Live showcase (read-only, synthetic data): https://fidelis-lilac.vercel.app**
 
 Prepares consumer loan files for credit officers at small NBFCs, MFIs and co-operative banks.
-It reads bank statements and the bureau report, computes income, EMIs, FOIR and banking conduct,
+It reads bank statements and the bureau report, computes income (salaried, or estimated for self-employed borrowers),
+EMIs, FOIR and banking conduct,
 checks the lender's policy, flags risks, and drafts a memo where every number links to its source page.
 **The system never approves or rejects. An officer decides and records a reason.**
 
@@ -27,12 +28,12 @@ MCP server (read-only tools) ─► same database
 | Path | What |
 |---|---|
 | `parsers/` | PDF unlock, OCR for scanned pages, document classification, tamper signals, generic column-based statement parser with balance validation, bureau parser |
-| `pipeline/` | LangGraph pipeline, rules-first categorisation with LLM fallback, metrics (income, EMIs, FOIR, ABB, bounces), policy checks, memo with number verification, PII masking |
+| `pipeline/` | LangGraph pipeline, rules-first categorisation with LLM fallback, metrics (income for salaried and self-employed borrowers, EMIs, FOIR, ABB, bounces), policy checks, memo with number verification, PII masking |
 | `api/` | FastAPI app, Postgres schema, background worker (Postgres job queue), audit log, retention purge |
 | `mcp_server/` | Read-only MCP tools: `list_cases`, `get_case_summary`, `recompute_foir`, `check_policy`, `list_red_flags` |
 | `ui/` | Next.js app: landing page, case queue, case review with highlighted statement pages and clickable citations, overrides, decisions, evals, monitoring. Also builds as a static showcase (see below) |
-| `evals/` | Synthetic statement and bureau generator with true values, the eval runner, `real.py` (diagnose real statements) and `llm_check.py` (test the model connection) |
-| `tests/` | 26 tests: core logic, real-bank layouts, OCR, hosted-LLM provider, summary checks |
+| `evals/` | Synthetic statement and bureau generator with true values (salaried and self-employed), the eval runner (text, scanned and self-employed modes), `real.py` (diagnose real statements), `llm_check.py` (test the model connection) |
+| `tests/` | 32 tests: core logic, self-employed income, real-bank layouts, OCR and its balance repair, hosted-LLM provider, summary checks |
 | `infra/` | Caddy config, encrypted backup script |
 
 ## Run locally
@@ -61,6 +62,7 @@ Without a model, everything works in rules-only mode; the memo has no written su
     .venv/bin/python -m evals.run --n 30          # add --llm to include the language model
     .venv/bin/python -m evals.run --n 30 --scan   # every PDF turned into an image-only scan first, so OCR runs
     .venv/bin/python -m evals.run --n 30 --self-employed 0.5   # half the cases are self-employed business accounts
+    .venv/bin/python -m evals.run --n 30 --self-employed 0.5 --scan   # both at once, with OCR
     .venv/bin/python -m evals.llm_check           # one tiny request; explains why a hosted model fails
 
 Latest 30-case run with a hosted free model on: every field at 100% accuracy and every flag at 100% precision
@@ -69,6 +71,12 @@ Rules-only takes about 70 ms per case. On image-only scans (OCR on) the same 30 
 and flag, at about 4 s per case; the tamper flag isn't scored there, since a scan has no producer or dates. That run
 caught and fixed three OCR bugs (a bureau table split across lines hid late payments, "Iyer" read as "lyer" raised a
 false name mismatch, and OCR ran twice per document); see `WHAT_BROKE.md`. CI runs a 10-case scan eval on every push.
+
+Half self-employed (14 of 30 cases): every field and flag is also at 100%, including working out the income type from
+the statement when it isn't declared. The truth for those cases uses the same income method, so this checks the code
+against its own rules. It does not show that the 30% factor suits real businesses. With OCR on as well (`--self-employed
+0.5 --scan`), the average balance field scores 96.7%: one case is off by Rs 10 on about Rs 12.4 lakh, from a balance OCR
+read slightly wrong. That passes the 95% threshold and is not hidden.
 
 With half the cases self-employed (14 of 30), every field and flag is also at 100%, including the income type being
 worked out from the statement when it isn't declared. Their truth is the same income method applied to the generator's
@@ -169,16 +177,18 @@ numbers and dropped if anything doesn't match, which matters more with smaller f
 `pipeline/analyze.py` in a Vercel Python function (`ui/api/analyze.py`). Nothing is stored. When the production
 environment has a hosted model key, uploads are labelled by the model and get a written summary; the summary is
 dropped if any number in it doesn't match a computed value. If the model fails, the result is rules-only and the page
-says so. Limits: 4 files, 4 MB, 30 pages per file. Scanned PDFs are read by OCR too, up to 3 scanned pages in total:
-PyMuPDF has Tesseract built in and needs only the English data file, which `ui/vendor.py` bundles. The same
-function is exposed by the full stack as `POST /analyze`.
+says so. Visitors choose how the applicant earns (salaried, self-employed, or read from the statement), and the page has
+a self-employed sample (Aditya Reddy) as well as the salaried ones. Limits: 4 files, 4 MB, 30 pages per file. Scanned
+PDFs are read by OCR too, up to 3 scanned pages in total: PyMuPDF has Tesseract built in and needs only the English data
+file, which `ui/vendor.py` bundles. The same function is exposed by the full stack as `POST /analyze`.
 
 **Deployment on Vercel:** production is `https://fidelis-lilac.vercel.app`, deployed by CI from `main`. Preview
 deploys (one per pull request) are rules-only: the model key is set for production only, so previews don't use the
 free daily quota. Vercel's own GitHub integration is disconnected, so CI is the only thing that deploys.
 
 **CI/CD** (`.github/workflows/ci.yml`): every push and pull request runs the tests (with Tesseract), the 30-case
-eval, both UI builds and a smoke test of the Try it function. A pull request into `main` gets a Vercel preview deploy
+eval, a half self-employed eval, a scanned (OCR) eval, both UI builds and a smoke test of the Try it function, which
+also uploads a scan and checks it is read by OCR. A pull request into `main` gets a Vercel preview deploy
 with its link commented on the PR; a push to `main` deploys to production and then checks the live site. It needs one
 repository secret, `VERCEL_TOKEN`. To deploy by hand instead: `cd ui && python3 vendor.py && npx vercel deploy --prod`
 (Vercel only uploads `ui/`, so the pipeline is copied in first). The CI test jobs run the same checks you can run locally:
@@ -191,8 +201,8 @@ repository secret, `VERCEL_TOKEN`. To deploy by hand instead: `cd ui && python3 
 docker compose run --rm --no-deps -v "$PWD/ui/public/demo:/out" -v "$PWD/api/export_static.py:/app/api/export_static.py:ro" api python -m api.export_static /out
 ```
 
-`ui/public/evals-llm.json` and `ui/public/evals-ocr.json` are saved `python -m evals.run --n 30 --llm --report ...` and
-`--scan --report ...` runs, shown with the rules-only run on the static Evals page.
+`ui/public/evals-llm.json`, `evals-ocr.json` and `evals-selfemployed.json` are saved `python -m evals.run --n 30 --llm`,
+`--scan` and `--self-employed 0.5` runs, shown with the rules-only run on the static Evals page.
 
 The 30 demo cases carry model-written summaries, added without Docker or a database by
 `LLM_PROVIDER=openai LLM_MODEL=... LLM_API_KEY=... .venv/bin/python -m api.regen_memos`. It keeps a summary only if every
