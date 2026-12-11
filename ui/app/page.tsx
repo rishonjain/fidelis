@@ -1,10 +1,11 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, caseState } from "@/lib/api";
 import { CountUp, Pill } from "@/components/ui";
 import { MemoCard } from "@/components/MemoCard";
+import { Marquee, useScrollProgress, useScrollReveal, Words } from "@/components/motion";
 
 const PAINS = [
   ["Statements arrive locked and unlike each other.", "Password-protected PDFs, a different column layout for every bank, and pages that don't add up."],
@@ -68,6 +69,11 @@ export default function Product() {
   const [stats, setStats] = useState<any>(null);
   const [file, setFile] = useState<any>(null);
   const [aud, setAud] = useState(0);
+  const steps = useRef<HTMLOListElement>(null);
+  const progress = useScrollProgress(steps);
+  useScrollReveal(
+    ".section .kicker, .section h2.big, .section .lede, .pains > div, .product, .story > :last-child, .aud, .docs > div, .trust > div, .cta > *",
+    ".hero > :not(h1):not(.aurora)");
 
   useEffect(() => {
     api("/stats").then(setStats).catch(() => {});
@@ -83,8 +89,12 @@ export default function Product() {
   return (
     <div>
       <section className="band hero">
+        <div className="aurora" aria-hidden><i /><i /><i /></div>
         <Pill tone="info">AI pre-underwriting for Indian lenders</Pill>
-        <h1>Underwrite any salaried borrower<br /><span className="grad">in seconds, not hours.</span></h1>
+        <h1 aria-label="Underwrite any salaried borrower in seconds, not hours.">
+          <Words>Underwrite any salaried borrower</Words><br />
+          <span className="grad"><Words start={4}>in seconds, not hours.</Words></span>
+        </h1>
         <p>Fidelis turns bank statements and bureau reports into decision-ready credit memos for NBFCs,
           digital lenders and banks. Every number is cited to its page. Your credit officer makes every call.</p>
         <div className="row" style={{ marginTop: 32 }}>
@@ -99,6 +109,9 @@ export default function Product() {
           <span className="fig" style={{ opacity: .7 }}>All data synthetic</span>
         </div>
       </section>
+
+      <Marquee items={["Bank statements", "Bureau reports", "Password-protected PDFs", "Scanned statements (OCR)", "Edited-PDF checks",
+        "Every number cited to its page", "FOIR and policy checks", "Fact-checked summaries", "The officer decides"]} />
 
       <section className="section">
         <div className="kicker">The problem</div>
@@ -138,11 +151,11 @@ export default function Product() {
         <div className="kicker">Follow one file</div>
         <h2 className="big">From a locked PDF to a memo the officer can sign.</h2>
         <div className="story">
-          <ol>
+          <ol ref={steps} style={{ "--p": progress } as React.CSSProperties}>
             {STEPS.map(([prod, h, b], i) => (
-              <li key={h}><span className="n-mono">STEP 0{i + 1} · {prod.toUpperCase()}</span><h3>{h}</h3><p>{b}</p></li>
+              <li key={h} className={`${progress * (STEPS.length + 1) > i + 0.15 ? "on" : ""} ${Math.floor(progress * (STEPS.length + 1) - 0.15) === i ? "now" : ""}`}><span className="n-mono">STEP 0{i + 1} · {prod.toUpperCase()}</span><h3>{h}</h3><p>{b}</p></li>
             ))}
-            <li><Link href={file ? `/cases/${file.id}` : "/cases"} className="button">Open this file in the demo</Link></li>
+            <li className={progress > 0.92 ? "on" : ""}><Link href={file ? `/cases/${file.id}` : "/cases"} className="button">Open this file in the demo</Link></li>
           </ol>
           <MemoCard c={file} />
         </div>

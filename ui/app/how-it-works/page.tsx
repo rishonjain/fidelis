@@ -1,3 +1,5 @@
+"use client";
+import { useScrollReveal } from "@/components/motion";
 import { Pill } from "@/components/ui";
 
 const STEPS = [
@@ -21,6 +23,7 @@ const GUARDRAILS = [
 const STACK = ["Python", "FastAPI", "LangGraph", "Postgres + pgvector", "Ollama or any OpenAI-compatible LLM", "Tesseract OCR", "MCP server", "Next.js", "Docker", "Caddy"];
 
 export default function HowItWorks() {
+  useScrollReveal(".flow .node, .section-title, .stats .stat, .chips, .mcp-card");
   return (
     <div>
       <section className="hero page-hero">
@@ -53,7 +56,7 @@ export default function HowItWorks() {
       <div className="chips">{STACK.map((s) => <Pill key={s} tone="info">{s}</Pill>)}</div>
 
       <h2 className="section-title">MCP tools</h2>
-      <div className="card mono small" style={{ lineHeight: 1.9 }}>
+      <div className="card mono small mcp-card" style={{ lineHeight: 1.9 }}>
         list_cases(status) · get_case_summary(case_id) · recompute_foir(case_id, proposed_emi) · check_policy(case_id) · list_red_flags(case_id)
         <div className="muted" style={{ fontFamily: "var(--font-sans)", marginTop: 8 }}>Read-only. An assistant can answer “what would FOIR be at ₹15,000?” without changing the case.</div>
       </div>
