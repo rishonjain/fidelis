@@ -66,6 +66,7 @@ jobs:
     needs: [python, ui]
     runs-on: ubuntu-latest
     permissions:
+      contents: read          # setting permissions replaces the defaults, so checkout needs this spelled out
       pull-requests: write
     steps:
       - uses: actions/checkout@v4
