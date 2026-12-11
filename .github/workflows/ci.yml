@@ -1,8 +1,23 @@
-name: ci
+name: ci-cd
+
+# CI on every push and pull request. CD with the Vercel CLI (the Vercel Git integration is not connected):
+#   pull request into main -> preview deploy, link commented on the PR
+#   push to main           -> production deploy, then a live smoke test
+# Needs one repository secret: VERCEL_TOKEN.
 on:
   push:
   pull_request:
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Vercel ids are not secrets (they are in ui/.vercel/project.json); the token is.
+  VERCEL_ORG_ID: team_C6vaaPuHBAERqnmbrRcCiqWa
+  VERCEL_PROJECT_ID: prj_Pu7DZOSxlZIG3xEgow0ALdpxIeeE
+  SITE: https://fidelis-lilac.vercel.app
 
 jobs:
   python:
@@ -12,9 +27,18 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: pip
+      - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-eng   # OCR tests need it
       - run: pip install -r requirements.txt
       - run: python -m pytest -q tests
       - run: python -m evals.run --n 30 --seed 7   # fails the build if accuracy drops
+      - name: Smoke-test the Try it function (rules-only, as it runs on Vercel without a key)
+        run: |
+          python ui/vendor.py
+          python -c "import sys; sys.path.insert(0, 'ui/api'); from http.server import HTTPServer; import analyze; HTTPServer(('127.0.0.1', 8001), analyze.handler).serve_forever()" &
+          sleep 4
+          curl -sf -F files=@ui/public/demo/pdfs/21.pdf -F files=@ui/public/demo/pdfs/22.pdf -F name="Priya Das" -F emi=4800 \
+            http://127.0.0.1:8001 | python -c "import json, sys; r = json.load(sys.stdin); assert r['metrics']['foir']['value'] > 0 and r['transactions'] > 0, r; print('function ok:', r['transactions'], 'rows')"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -31,12 +55,54 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
       - run: npm ci
-      - run: npm run build
+      - run: npm run build                          # full-stack build
+      - run: NEXT_PUBLIC_STATIC=1 npm run build     # the build Vercel serves
 
-  # Deploy is manual on purpose: run it from the Actions tab after review.
+  preview:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    needs: [python, ui]
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 ui/vendor.py
+      - name: Deploy preview
+        id: deploy
+        working-directory: ui
+        run: echo "url=$(npx --yes vercel@69 deploy --yes --token=${{ secrets.VERCEL_TOKEN }})" >> "$GITHUB_OUTPUT"
+      - name: Comment the preview link
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh pr comment ${{ github.event.pull_request.number }} --repo ${{ github.repository }} \
+            --body "Preview: ${{ steps.deploy.outputs.url }} (rules-only: the model key is set for production only)"
+
+  production:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [python, ui]
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: ${{ env.SITE }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 ui/vendor.py
+      - name: Deploy to production
+        working-directory: ui
+        run: npx --yes vercel@69 deploy --prod --yes --token=${{ secrets.VERCEL_TOKEN }}
+      - name: Live smoke test
+        run: |
+          for p in / /try /cases /evals; do curl -sf -o /dev/null "$SITE$p" && echo "ok $p"; done
+          curl -sf -F files=@ui/public/demo/pdfs/21.pdf -F files=@ui/public/demo/pdfs/22.pdf -F name="Priya Das" -F emi=4800 \
+            "$SITE/api/analyze" | python3 -c "import json, sys; r = json.load(sys.stdin); assert r['metrics']['foir']['value'] > 0, r; print('live function ok, model used:', r['llm']['used'])"
+
+  # Full stack on a VM (not in use): run by hand from the Actions tab.
   # Needs repository secrets DEPLOY_HOST, DEPLOY_USER, DEPLOY_SSH_KEY.
-  deploy:
+  deploy-vm:
     if: github.event_name == 'workflow_dispatch'
     needs: [python, ui]
     runs-on: ubuntu-latest
