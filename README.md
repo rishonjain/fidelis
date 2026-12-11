@@ -147,7 +147,7 @@ numbers and dropped if anything doesn't match, which matters more with smaller f
 
 **Try it:** the site's `/try` page lets anyone upload a statement (and bureau report) and get the memo back. It runs
 `pipeline/analyze.py` in a Vercel Python function (`ui/api/analyze.py`): stateless, rules-only (no language model is
-called on uploads), nothing stored, 4 files / 4 MB / 30 pages max. Scanned PDFs are read by OCR there too (up to 6 scanned
+called on uploads), nothing stored, 4 files / 4 MB / 30 pages max. Scanned PDFs are read by OCR there too (up to 3 scanned
 pages): PyMuPDF has Tesseract built in and needs only the English data file, which `ui/vendor.py` bundles. The same function is exposed by the full stack as `POST /analyze`.
 
 **CI/CD** (`.github/workflows/ci.yml`): every push and pull request runs the tests (with Tesseract), the 30-case
