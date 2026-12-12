@@ -206,6 +206,17 @@ The model is optional; without it every number, check and flag still works.
 Never put the key in a file or paste it in chat. Free models can go down: pick one served by more than one
 provider and set a fallback. `python -m evals.llm_check` shows which model answered, or why none did.
 
+Example for OpenRouter (free lists change often, so check https://openrouter.ai/models?q=free first): primary
+`nvidia/nemotron-3.5-super-vl:free`, and `LLM_FALLBACK_MODELS=google/gemma-4-31b-it:free,meta/muse-ember-1.1:free`.
+Those two come from other providers and support JSON output, which categorisation needs. OpenRouter tries them in order
+when the first model errors or is rate-limited upstream. The free daily limit below is per account, not per model, so
+fallbacks do not raise it; buying a small amount of credit does.
+
+When the model doesn't answer, the Try it page says why instead of one generic message: rate-limited (the free daily or
+per-minute cap), key or credit problem (HTTP 401, 402 or 403), model not found (HTTP 400 or 404: a wrong or retired model
+id), timed out, or unavailable (anything else). It shows only that short reason, never the key, the prompt or the
+provider's own text. The provider's status line is also in the API logs as `LLM unavailable: HTTP ...`.
+
 Hosted free tiers are rate-limited (OpenRouter: 20 requests a minute, 50 a day until you buy credit) and may keep
 or train on prompts, so use them with the synthetic demo only. Policy-text embeddings always stay local; without
 them, policy quotes fall back to keyword search. Every model-written summary is fact-checked against the computed

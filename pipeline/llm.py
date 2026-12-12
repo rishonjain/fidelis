@@ -48,6 +48,19 @@ class MaskingFilter(logging.Filter):
         return True
 
 
+def why(status=None, exc=None):
+    """A short code for why a model call failed, safe to show: never the key, the prompt or the provider's text."""
+    if status == 429:
+        return "rate_limited"
+    if status in (401, 402, 403):
+        return "auth"  # a rejected key, or no credit left
+    if status in (400, 404):
+        return "model_unavailable"  # unknown or retired model id, or one that can't do what we asked
+    if isinstance(exc, httpx.TimeoutException):
+        return "timeout"
+    return "unavailable"
+
+
 def chat(system, user, json_mode=False):
     """Returns (text or None, usage dict). Input must already be masked."""
     return (_chat_openai if PROVIDER == "openai" else _chat_ollama)(system, user, json_mode)
@@ -67,7 +80,7 @@ def _chat_ollama(system, user, json_mode):
         return body["message"]["content"], usage
     except (httpx.HTTPError, KeyError, ValueError) as e:
         logging.getLogger(__name__).warning("LLM unavailable: %s", e)
-        return None, usage
+        return None, {**usage, "error": why(getattr(getattr(e, "response", None), "status_code", None), e)}
 
 
 def _chat_openai(system, user, json_mode):
@@ -91,7 +104,7 @@ def _chat_openai(system, user, json_mode):
             except ValueError:
                 pass
             logging.getLogger(__name__).warning("LLM unavailable: HTTP %s %s", r.status_code, reason)
-            return None, usage
+            return None, {**usage, "error": why(r.status_code)}
         data = r.json()
         u = data.get("usage") or {}
         usage.update(tokens_in=u.get("prompt_tokens", 0), tokens_out=u.get("completion_tokens", 0))
@@ -99,7 +112,7 @@ def _chat_openai(system, user, json_mode):
     except (httpx.HTTPError, KeyError, IndexError, ValueError) as e:
         # never log the key or the prompt: only the status or error class
         logging.getLogger(__name__).warning("LLM unavailable: %s", type(e).__name__)
-        return None, usage
+        return None, {**usage, "error": why(exc=e)}
 
 
 def chat_json(system, user):

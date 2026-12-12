@@ -59,5 +59,6 @@ def analyze(files, applicant, password=None):
     out["transactions"] = len(state["rows"])
     tokens = sum(s["tokens_in"] + s["tokens_out"] for s in steps)
     out["llm"] = {"configured": use_llm, "used": tokens > 0, "tokens": tokens,
-                  "model_labels": sum(r.get("category_source") == "llm" for r in state["rows"])}
+                  "model_labels": sum(r.get("category_source") == "llm" for r in state["rows"]),
+                  "error": next((s["llm_error"] for s in steps if s.get("llm_error")), None)}  # why a call failed, if one did
     return out
