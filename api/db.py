@@ -23,6 +23,20 @@ def connect():
     return psycopg.connect(DSN, row_factory=dict_row, autocommit=True)
 
 
+def local_path(c, d):
+    """d: a documents row with id, case_id and path. Returns the PDF's path on this machine, rewriting it from the
+    database copy when the disk was wiped (Render's free plan loses its disk on every restart); None if purged."""
+    if d.get("path") and os.path.exists(d["path"]):
+        return d["path"]
+    row = c.execute("SELECT content FROM documents WHERE id = %s", (d["id"],)).fetchone()
+    if not row or row["content"] is None:
+        return None
+    p = DATA_DIR / "files" / str(d["case_id"]) / f"{d['id']}.pdf"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_bytes(row["content"])
+    return str(p)
+
+
 def J(obj):
     return Jsonb(obj, dumps=lambda o: json.dumps(o, default=str))
 

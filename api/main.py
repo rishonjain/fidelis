@@ -35,6 +35,10 @@ _login_attempts = defaultdict(list)
 def startup():
     db.init()
     db.DATA_DIR.mkdir(parents=True, exist_ok=True)
+    if os.getenv("RUN_WORKER") == "1":  # Render's free plan has no background workers, so the API runs the queue
+        import threading
+        from api import worker
+        threading.Thread(target=worker.main, daemon=True, name="worker").start()
 
 
 # ---------- auth ----------
@@ -221,7 +225,8 @@ async def create_case(applicant_name: str = Form(..., min_length=2, max_length=1
                     raise HTTPException(400, f"{name} is password-protected. Enter its password and upload again.")
                 finally:
                     raw.unlink(missing_ok=True)
-                c.execute("UPDATE documents SET path = %s, pages = %s WHERE id = %s", (str(dst), pages, doc_id))
+                c.execute("UPDATE documents SET path = %s, pages = %s, content = %s WHERE id = %s",
+                          (str(dst), pages, dst.read_bytes(), doc_id))
         except Exception:
             c.execute("DELETE FROM cases WHERE id = %s", (case_id,))
             shutil.rmtree(folder, ignore_errors=True)
@@ -363,11 +368,12 @@ def case_audit(case_id: int, u=Depends(current_user)):
 @app.get("/documents/{doc_id}/file")
 def document_file(doc_id: int, u=Depends(current_user)):
     with db.connect() as c:
-        d = c.execute("SELECT d.*, c.purged_at FROM documents d JOIN cases c ON c.id = d.case_id WHERE d.id = %s",
-                      (doc_id,)).fetchone()
-    if not d or d["purged_at"] or not os.path.exists(d["path"]):
+        d = c.execute("SELECT d.id, d.case_id, d.path, c.purged_at FROM documents d JOIN cases c ON c.id = d.case_id "
+                      "WHERE d.id = %s", (doc_id,)).fetchone()
+        path = db.local_path(c, d) if d and not d["purged_at"] else None
+    if not path:
         raise HTTPException(404, "File not available (it may have been deleted under the retention policy)")
-    return FileResponse(d["path"], media_type="application/pdf",
+    return FileResponse(path, media_type="application/pdf",
                         headers={"Content-Disposition": "inline", "Cache-Control": "private, no-store"})
 
 
@@ -385,9 +391,10 @@ def page_image(doc_id: int, page_no: int, focus: str | None = None, tx: int | No
     """Renders one page, with the transaction rows behind a metric, flag or transaction highlighted."""
     import fitz
     with db.connect() as c:
-        d = c.execute("SELECT d.*, c.purged_at FROM documents d JOIN cases c ON c.id = d.case_id WHERE d.id = %s",
-                      (doc_id,)).fetchone()
-        if not d or d["purged_at"] or not os.path.exists(d["path"]):
+        d = c.execute("SELECT d.id, d.case_id, d.path, c.purged_at FROM documents d JOIN cases c ON c.id = d.case_id "
+                      "WHERE d.id = %s", (doc_id,)).fetchone()
+        path = db.local_path(c, d) if d and not d["purged_at"] else None
+        if not path:
             raise HTTPException(404, "File not available")
         rows = []
         if tx:
@@ -396,7 +403,7 @@ def page_image(doc_id: int, page_no: int, focus: str | None = None, tx: int | No
         elif focus in METRIC_CATEGORIES and METRIC_CATEGORIES[focus]:
             rows = c.execute("SELECT narration, date FROM transactions WHERE doc_id = %s AND page = %s "
                              "AND category = ANY(%s)", (doc_id, page_no, METRIC_CATEGORIES[focus])).fetchall()
-    doc = fitz.open(d["path"])
+    doc = fitz.open(path)
     if not 1 <= page_no <= doc.page_count:
         raise HTTPException(404, "No such page")
     page = doc[page_no - 1]

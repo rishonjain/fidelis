@@ -30,13 +30,13 @@ def claim(c):
 
 
 def process(c, case):
-    docs = c.execute("SELECT id, path FROM documents WHERE case_id = %s ORDER BY id", (case["id"],)).fetchall()
+    docs = c.execute("SELECT id, case_id, path FROM documents WHERE case_id = %s ORDER BY id", (case["id"],)).fetchall()
     rules = c.execute("SELECT rules FROM policy WHERE id = 1").fetchone()["rules"]
     applicant = {"name": case["applicant_name"], "employer": case["declared_employer"],
                  "proposed_emi": float(case["proposed_emi"]), "income_type": case.get("income_type")}
     steps = []
     try:
-        state, steps = run_pipeline([{"doc_id": d["id"], "path": d["path"]} for d in docs], applicant, rules,
+        state, steps = run_pipeline([{"doc_id": d["id"], "path": db.local_path(c, d)} for d in docs], applicant, rules,
                                     case["overrides"], use_llm=USE_LLM and llm.available(), retrieve=db.make_retriever(c))
         with c.transaction():
             c.execute("DELETE FROM transactions WHERE case_id = %s", (case["id"],))
@@ -69,6 +69,7 @@ def purge(c):
     for case in old:
         shutil.rmtree(db.DATA_DIR / "files" / str(case["id"]), ignore_errors=True)
         c.execute("DELETE FROM transactions WHERE case_id = %s", (case["id"],))
+        c.execute("UPDATE documents SET content = NULL WHERE case_id = %s", (case["id"],))
         c.execute("UPDATE cases SET purged_at = now() WHERE id = %s", (case["id"],))
         db.audit(c, case["id"], None, "purged", {"retention_days": RETENTION_DAYS})
     if old:

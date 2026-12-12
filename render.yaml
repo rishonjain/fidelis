@@ -1,0 +1,46 @@
+# Render Blueprint: the full stack on Render's free plan, with the database on Neon (free, permanent, has pgvector).
+# Render's own free Postgres is deleted after 30 days, so it isn't used. Setup steps: README, "Deploy to Render + Neon".
+# Free web services sleep after 15 minutes idle; the first request after that takes about a minute.
+services:
+  - type: web
+    name: fidelis-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL          # Neon's direct (not pooled) connection string; asked for when the Blueprint is created
+        sync: false
+      - key: RUN_WORKER            # no background workers on the free plan, so the API process runs the queue
+        value: "1"
+      - key: DEMO_MODE             # no login, 30 synthetic cases seeded on first start
+        value: "1"
+      - key: DATA_DIR              # scratch space only: PDFs live in Postgres and are rewritten here when needed
+        value: /data
+      - key: LLM_PROVIDER
+        value: openai
+      - key: LLM_BASE_URL
+        value: https://openrouter.ai/api/v1
+      - key: LLM_MODEL
+        sync: false
+      - key: LLM_FALLBACK_MODELS
+        sync: false
+      - key: LLM_API_KEY
+        sync: false
+      - key: LANGFUSE_PUBLIC_KEY
+        sync: false
+      - key: LANGFUSE_SECRET_KEY
+        sync: false
+
+  - type: web
+    name: fidelis-ui
+    runtime: docker
+    plan: free
+    dockerfilePath: ./ui/Dockerfile
+    dockerContext: ./ui
+    envVars:
+      # The API's public address (free services can't reach each other privately). Render passes environment
+      # variables to Docker builds as build arguments; change this if Render gives the API a different address.
+      - key: API_URL
+        value: https://fidelis-api.onrender.com
