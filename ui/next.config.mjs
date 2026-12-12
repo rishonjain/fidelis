@@ -4,6 +4,8 @@ const API_URL = process.env.API_URL || "http://localhost:8000";
 
 export default {
   poweredByHeader: false,
+  // The proxy to FastAPI gives up after 30 s by default; a live 30-case eval on a small host takes longer.
+  experimental: { proxyTimeout: 300_000 },
   async rewrites() {
     // static showcase (NEXT_PUBLIC_STATIC=1) has no backend to proxy to
     // ANALYZE_URL: point /api/analyze at a local copy of the Vercel function when testing the static build

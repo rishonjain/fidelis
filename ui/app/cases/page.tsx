@@ -2,7 +2,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { api, caseState, FLAG_LABELS, inrShort, pct, SEVERITY_TONE, STATIC } from "@/lib/api";
+import { api, caseState, FLAG_LABELS, inrShort, pct, peek, SEVERITY_TONE, STATIC } from "@/lib/api";
 import { Avatar, CountUp, Meter, Pill } from "@/components/ui";
 import { useScrollReveal, Words } from "@/components/motion";
 
@@ -10,8 +10,8 @@ const GROUPS = [["all", "All"], ["clean", "Clean"], ["review", "Needs review"], 
 const FOIR_LIMIT = 0.5;
 
 export default function Cases() {
-  const [rows, setRows] = useState<any[] | null>(null);
-  const [stats, setStats] = useState<any>(null);
+  const [rows, setRows] = useState<any[] | null>(() => peek("/cases") ?? null);
+  const [stats, setStats] = useState<any>(() => peek("/stats") ?? null);
   const [group, setGroup] = useState<string>("all");
   const [q, setQ] = useState("");
   const [error, setError] = useState("");

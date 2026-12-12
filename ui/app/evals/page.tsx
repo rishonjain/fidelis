@@ -1,15 +1,17 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 import { useEffect, useState } from "react";
-import { api, FLAG_LABELS, STATIC } from "@/lib/api";
+import { api, FLAG_LABELS, peek, STATIC } from "@/lib/api";
 import { Meter, Pill } from "@/components/ui";
 import { useScrollReveal, Words } from "@/components/motion";
 
 const FIELD_LABELS: Record<string, string> = { monthly_income: "Monthly income", emi_total: "EMIs", foir: "FOIR", bounces: "Bounces",
   abb: "Avg bank balance", score: "Bureau score", max_dpd_12m: "Max DPD" };
 
+const recorded = new Map<string, any>(); // static site: recorded runs already fetched in this tab
+
 export default function Evals() {
-  const [r, setR] = useState<any>(null);
+  const [r, setR] = useState<any>(() => (STATIC ? recorded.get("llm") : peek("/evals?n=30&seed=7")) ?? null);
   const [seed, setSeed] = useState(7);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -17,7 +19,7 @@ export default function Evals() {
   const FILES: Record<string, string> = { llm: "/evals-llm.json", rules: "/demo/evals.json", ocr: "/evals-ocr.json", se: "/evals-selfemployed.json" };
   const run = (s: number, m = mode) => {
     setBusy(true); setErr("");
-    (STATIC ? fetch(FILES[m]).then((x) => x.json()) : api(`/evals?n=30&seed=${s}`)).then(setR).catch((e) => setErr(e.message)).finally(() => setBusy(false));
+    (STATIC ? fetch(FILES[m]).then((x) => x.json()).then((d) => { recorded.set(m, d); return d; }) : api(`/evals?n=30&seed=${s}`)).then(setR).catch((e) => setErr(e.message)).finally(() => setBusy(false));
   };
   useEffect(() => { run(7); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useScrollReveal("", ".page-hero > :not(h1), .page-hero ~ .row");

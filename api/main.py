@@ -41,6 +41,11 @@ def startup():
         threading.Thread(target=worker.main, daemon=True, name="worker").start()
 
 
+@app.on_event("shutdown")
+def shutdown():
+    db.close()
+
+
 # ---------- auth ----------
 
 def current_user(request: Request):

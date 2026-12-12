@@ -3,12 +3,18 @@
 export const STATIC = process.env.NEXT_PUBLIC_STATIC === "1";
 export const READ_ONLY = "This is the read-only showcase. Run the project locally to upload files, override numbers and record decisions.";
 
+// Last result of each GET, kept across page changes (the module lives as long as the tab). Pages start from it so a
+// revisit shows at once, then refresh as before; polling still fetches every time.
+const seen = new Map<string, any>();
+export const peek = <T = any>(path: string): T | undefined => seen.get(path);
+const keep = (path: string, opts: RequestInit, data: any) => { if (!opts.method || opts.method === "GET") seen.set(path, data); return data; };
+
 export async function api<T = any>(path: string, opts: RequestInit = {}): Promise<T> {
   if (STATIC) {
     if (opts.method && opts.method !== "GET") throw new Error(READ_ONLY);
     const res = await fetch(`/demo/${path.split("?")[0].replace(/^\//, "").replaceAll("/", "-")}.json`);
     if (!res.ok) throw new Error("Not found");
-    return res.json();
+    return keep(path, opts, await res.json());
   }
   const isForm = opts.body instanceof FormData;
   const res = await fetch(`/api${path}`, {
@@ -17,14 +23,14 @@ export async function api<T = any>(path: string, opts: RequestInit = {}): Promis
     headers: isForm ? opts.headers : { "Content-Type": "application/json", ...(opts.headers || {}) },
   });
   if (!res.ok) {
-    let msg = res.statusText;
+    let msg = res.statusText || `Request failed (HTTP ${res.status})`; // HTTP/2 has no status text
     try {
       const j = await res.json();
-      msg = typeof j.detail === "string" ? j.detail : j.detail?.[0]?.msg || JSON.stringify(j.detail);
+      msg = (typeof j.detail === "string" ? j.detail : j.detail?.[0]?.msg || JSON.stringify(j.detail)) || msg;
     } catch {}
     throw new Error(msg);
   }
-  return res.json();
+  return keep(path, opts, await res.json());
 }
 
 const rupee = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 });
