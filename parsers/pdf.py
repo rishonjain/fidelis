@@ -74,12 +74,16 @@ def lines(page, tol=3):
 
 def classify(doc):
     text = doc[0].get_text().upper() if doc.page_count else ""
-    if "CREDIT INFORMATION REPORT" in text or re.search(r"CREDIT SCORE|CIBIL", text):
+    if "CREDIT INFORMATION REPORT" in text or re.search(r"CREDIT SCORE|CREDIT REPORT|CIBIL|EXPERIAN|EQUIFAX|CRIF", text):
         return "bureau_report"
     if re.search(r"STATEMENT OF ACCOUNT|ACCOUNT STATEMENT", text):
         return "bank_statement"
     if re.search(r"PAY ?SLIP|SALARY SLIP", text):
         return "salary_slip"
+    if re.search(r"INCOME TAX RETURN|ITR-V\b|ASSESSMENT YEAR", text):
+        return "itr"
+    if re.search(r"GSTR-?\s?(1|3B)\b|GOODS AND SERVICES TAX", text):
+        return "gst_return"
     return "unknown"
 
 

@@ -18,6 +18,10 @@ x-app: &app
     LLM_MODEL: ${LLM_MODEL:-}
     LLM_FALLBACK_MODELS: ${LLM_FALLBACK_MODELS:-}
     LLM_API_KEY: ${LLM_API_KEY:-}
+    # Optional Langfuse tracing (pipeline/tracing.py). Keys from the shell or a secret store, like LLM_API_KEY.
+    LANGFUSE_HOST: ${LANGFUSE_HOST:-https://cloud.langfuse.com}
+    LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+    LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
   extra_hosts:
     - "host.docker.internal:host-gateway"  # makes the host reachable on Linux too
   volumes:

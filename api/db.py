@@ -93,5 +93,5 @@ def recompute(c, case_id):
                  "proposed_emi": float(case["proposed_emi"]), "income_type": case.get("income_type")}
     statements = {int(k): v for k, v in res["statements"].items()}
     out = analyse(case_rows(c, case_id), statements, res["bureau"], applicant, rules, case["overrides"],
-                  make_retriever(c), res.get("memo"))
+                  make_retriever(c), res.get("memo"), res.get("income_docs"))
     c.execute("UPDATE cases SET result = %s, updated_at = now() WHERE id = %s", (J({**res, **out}), case_id))

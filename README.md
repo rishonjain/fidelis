@@ -27,13 +27,13 @@ MCP server (read-only tools) ─► same database
 
 | Path | What |
 |---|---|
-| `parsers/` | PDF unlock, OCR for scanned pages, document classification, tamper signals, generic column-based statement parser with balance validation, bureau parser |
+| `parsers/` | PDF unlock, OCR for scanned pages, document classification, tamper signals, generic column-based statement parser with balance validation, bureau parser (pipe rows or labelled account blocks), salary slip, ITR and GST return parsers |
 | `pipeline/` | LangGraph pipeline, rules-first categorisation with LLM fallback, metrics (income for salaried and self-employed borrowers, EMIs, FOIR, ABB, bounces), policy checks, memo with number verification, PII masking |
 | `api/` | FastAPI app, Postgres schema, background worker (Postgres job queue), audit log, retention purge |
 | `mcp_server/` | Read-only MCP tools: `list_cases`, `get_case_summary`, `recompute_foir`, `check_policy`, `list_red_flags` |
 | `ui/` | Next.js app: landing page, case queue, case review with highlighted statement pages and clickable citations, overrides, decisions, evals, monitoring. Also builds as a static showcase (see below) |
 | `evals/` | Synthetic statement and bureau generator with true values (salaried and self-employed), the eval runner (text, scanned and self-employed modes), `real.py` (diagnose real statements), `llm_check.py` (test the model connection) |
-| `tests/` | 32 tests: core logic, self-employed income, real-bank layouts, OCR and its balance repair, hosted-LLM provider, summary checks |
+| `tests/` | 36 tests: core logic, self-employed income, income documents, bureau blocks, real-bank layouts, OCR and its balance repair, Langfuse payload, hosted-LLM provider, summary checks |
 | `infra/` | Caddy config, encrypted backup script |
 
 ## Run locally
@@ -118,6 +118,15 @@ the memory for a 7B one. Free VMs change often (Oracle's Always Free needs a car
 2 OCPU / 12 GB in 2026), so check current limits. The CI `deploy-vm` job is manual (Actions tab) and needs
 `DEPLOY_HOST`, `DEPLOY_USER` and `DEPLOY_SSH_KEY` secrets.
 
+## Tracing
+
+Set `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` (and `LANGFUSE_HOST` if not Langfuse Cloud EU) and every analysis
+sends one trace: a span per pipeline step with its duration, and a generation with token counts for each step that
+called the model. Errors are marked on the failing step. Only step names, timings, tokens, document types and flag codes
+are sent: no names, narrations or amounts. It uses Langfuse's ingestion API with the standard library, and a failed
+send is logged and ignored. Without the keys nothing is sent; step timings and tokens still go to `step_runs` and the
+Admin page. On Vercel, add both keys to the production environment.
+
 ## MCP
 
     {"mcpServers": {"fidelis": {"command": "/path/to/.venv/bin/python", "args": ["-m", "mcp_server.server"],
@@ -127,18 +136,23 @@ the memory for a 7B one. Free VMs change often (Oracle's Always Free needs a car
 
 - Real bank layouts: the parser is generic (header + columns) and is only tested on synthetic statements.
   Test it against real, consented, masked statements from SBI, HDFC, ICICI, Axis and Kotak, then fix what breaks.
-- Bureau parsing reads the synthetic layout only. Real CIBIL, Experian, CRIF and Equifax reports each need a parser.
-- Salary slips and ITR or Form 16 are classified but not parsed.
+- Bureau reports: besides the synthetic one-line-per-account layout, the parser reads the labelled account blocks real
+  reports use ("Account Type", "Member Name", "Account Status", "EMI Amount", DPD or payment history), with the label
+  variants of CIBIL, Experian, CRIF High Mark and Equifax. Those labels come from public descriptions of the reports,
+  not real ones; test against consented, masked samples from each bureau and add what they actually print.
+- Income documents: salary slips, ITRs and GST returns (GSTR-3B or a monthly summary) are parsed by their labels.
+  An ITR's total income replaces the self-employed estimate (one-twelfth a month). Slips and GST returns only
+  cross-check the statement; a gap over 10% (slip) or 30% (GST, ITR turnover) raises "income document disagrees with
+  statement". Form 16 and the ITR's schedules are not read, and the parsers are tested on synthetic documents only.
 - OCR (Tesseract) reads scanned statements and flags them "Read by OCR", but it is only tested on synthetic scans.
   The hosted Try it page reads up to 3 scanned pages per run, to stay inside the function's time limit.
 - Self-employed income is an estimate: a policy share (default 30%) of the median monthly business credits, with a
-  stricter FOIR limit (45%). It is not checked against ITR or GST returns, which are classified but not parsed, and the
-  30% factor is a placeholder each lender should set. Business credits are told apart from loans, refunds and own-account
+  stricter FOIR limit (45%), used when no ITR is uploaded. The 30% factor is a placeholder each lender should set. Business credits are told apart from loans, refunds and own-account
   transfers by narration rules, so unusual narrations can slip in or out.
-- The hosted site is the static UI plus one Python function. RAG (pgvector policy quotes) and monitoring over real
-  traffic need the full stack, which is not deployed to a cloud.
+- The hosted site is the static UI plus one Python function, and its Monitoring page is a recorded snapshot. With
+  Langfuse keys set on the function, every Try it run is traced live in Langfuse (see Tracing). RAG (pgvector policy
+  quotes) and the Monitoring page over real traffic need the full stack, which is not deployed to a cloud.
 - The real-statement run (`python -m evals.real`) has not been done yet; results will go in `WHAT_BROKE.md`.
-- Tracing UI (Langfuse) is not included; step timings and token counts are in `step_runs` and the Admin page.
 - Before real borrower data: an NDA, a data-processing agreement, and a check of current RBI digital-lending and DPDP requirements.
 
 ## Demo mode
