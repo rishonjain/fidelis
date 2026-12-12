@@ -6,6 +6,15 @@ import { Pill } from "@/components/ui";
 import { useScrollReveal, Words } from "@/components/motion";
 import { FLAG_LABELS, inr, pct, SEVERITY_TONE } from "@/lib/api";
 
+// Why the model didn't answer, in words a visitor can act on (codes come from pipeline/llm.py `why`).
+const LLM_WHY: Record<string, string> = {
+  rate_limited: "Language model rate-limited (free tier): rules-only result",
+  auth: "Language model key or credit problem: rules-only result",
+  model_unavailable: "Language model not found: rules-only result",
+  timeout: "Language model timed out: rules-only result",
+};
+const llmLabel = (l: any) => l?.used ? `Language model: ${l.model_labels} rows labelled · ${l.tokens} tokens${l.error ? `, summary unavailable (${l.error.replace("_", " ")})` : ""}`
+  : l?.configured ? LLM_WHY[l.error] ?? "Language model unavailable: rules-only result" : "Rules-only";
 const SAMPLES = [
   { label: "Clean file", note: "Priya Das · passes every check", urls: ["/demo/pdfs/21.pdf", "/demo/pdfs/22.pdf"], name: "Priya Das", employer: "Zenith Fintech", emi: "4800" },
   { label: "File with a red flag", note: "Shreya Patel · the statement is in another name", urls: ["/demo/pdfs/23.pdf", "/demo/pdfs/24.pdf"], name: "Shreya Patel", employer: "Meridian Retail Pvt Ltd", emi: "20300" },
@@ -161,7 +170,7 @@ function Result({ res, form, reset }: { res: any; form: any; reset: () => void }
     <div className="stack try-r">
       <div className="row">
         <button className="ghost" onClick={reset}>← Try another file</button>
-        <Pill tone={res.llm?.used ? "good" : "neutral"}>{res.llm?.used ? `Language model: ${res.llm.model_labels} rows labelled · ${res.llm.tokens} tokens` : res.llm?.configured ? "Language model busy: rules-only result" : "Rules-only"}</Pill>
+        <Pill tone={res.llm?.used ? "good" : "neutral"}>{llmLabel(res.llm)}</Pill>
         <span className="muted small">{res.documents.map((d: any) => `${d.filename} (${d.doc_type.replace("_", " ")}, ${d.pages} pp)`).join(" · ")} · {res.transactions} transactions read</span>
       </div>
       <div className="two">

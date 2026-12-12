@@ -44,7 +44,7 @@ def build_graph(use_llm, retrieve, steps):
                 raise
             steps.append({"step": name, "ms": int((time.perf_counter() - t) * 1000),
                           "tokens_in": usage["tokens_in"], "tokens_out": usage["tokens_out"],
-                          "calls": usage["calls"], "ok": True, "error": None})
+                          "calls": usage["calls"], "ok": True, "error": None, "llm_error": usage.get("error")})
             return update
         return node
 

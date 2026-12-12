@@ -65,8 +65,10 @@ def categorise(rows, employer=None, use_llm=True, max_calls=5):
         items = [{"i": j, "narration": llm.mask_pii(r["narration"]), "direction": "debit" if r["debit"] else "credit"}
                  for j, r in enumerate(batch)]
         out, u = llm.chat_json(SYSTEM, json.dumps(items))
-        for key in usage:
+        for key in ("calls", "tokens_in", "tokens_out"):
             usage[key] += u[key]
+        if u.get("error"):
+            usage["error"] = u["error"]
         for item in (out or {}).get("labels", []):
             if isinstance(item, dict) and isinstance(item.get("i"), int) and 0 <= item["i"] < len(batch) \
                     and item.get("label") in LABELS[:-1]:

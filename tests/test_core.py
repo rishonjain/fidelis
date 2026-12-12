@@ -266,3 +266,29 @@ def test_langfuse_trace_is_off_without_keys_and_carries_no_pii(monkeypatch):
     assert parse["body"]["endTime"] == gen["body"]["startTime"] == "2026-12-01T00:00:00.120000Z"
     assert gen["body"]["usage"] == {"input": 800, "output": 120, "unit": "TOKENS"}
     assert {gen["body"]["traceId"], parse["body"]["traceId"]} == {trace["body"]["id"]}
+
+
+@pytest.mark.parametrize("status,reason", [(429, "rate_limited"), (401, "auth"), (402, "auth"), (404, "model_unavailable"),
+                                           (503, "unavailable")])
+def test_failed_model_call_says_why(monkeypatch, status, reason):
+    import httpx
+    from pipeline import llm
+    monkeypatch.setattr(llm, "PROVIDER", "openai"); monkeypatch.setattr(llm, "API_KEY", "k")
+    monkeypatch.setattr(llm, "MODEL", "m"); monkeypatch.setattr(llm.time, "sleep", lambda s: None)
+    monkeypatch.setattr(httpx, "post", lambda *a, **k: httpx.Response(status, json={"error": {"message": "secret detail"}}))
+    text, usage = llm.chat("s", "u")
+    assert text is None and usage["error"] == reason and "secret detail" not in str(usage)
+
+
+def test_timeout_is_reported_and_reaches_the_result(monkeypatch):
+    import httpx
+    from pipeline import llm
+    from pipeline.analyze import analyze
+    monkeypatch.setattr(llm, "PROVIDER", "openai"); monkeypatch.setattr(llm, "API_KEY", "k"); monkeypatch.setattr(llm, "MODEL", "m")
+    def slow(*a, **k):
+        raise httpx.ReadTimeout("slow")
+    monkeypatch.setattr(httpx, "post", slow)
+    files = [("statement.pdf", open("ui/public/samples/self-employed-statement.pdf", "rb").read()),
+             ("bureau.pdf", open("ui/public/samples/self-employed-bureau.pdf", "rb").read())]
+    out = analyze(files, {"name": "Aditya Reddy", "proposed_emi": 12900})
+    assert out["llm"] == {"configured": True, "used": False, "tokens": 0, "model_labels": 0, "error": "timeout"}
