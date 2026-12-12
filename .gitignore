@@ -17,3 +17,5 @@ ui/*.tsbuildinfo
 ui/.vercel/
 .neon
 node_modules/
+/package.json
+/package-lock.json
