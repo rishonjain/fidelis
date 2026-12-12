@@ -12,7 +12,7 @@ from pipeline.graph import run_pipeline
 
 MAX_FILES, MAX_BYTES, MAX_PAGES = 4, 4_000_000, 30  # 4 MB is also Vercel's request-body limit
 MAX_SCAN_PAGES = 3  # two scanned pages took 57 s on Vercel (limit 120 s); 3 leaves room
-KEYS = ("statements", "bureau", "metrics", "flags", "checks", "memo")
+KEYS = ("statements", "bureau", "income_docs", "metrics", "flags", "checks", "memo")
 
 
 class BadInput(ValueError):

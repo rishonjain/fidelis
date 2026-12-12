@@ -1,4 +1,5 @@
 """LangGraph pipeline: classify -> parse -> categorise -> metrics -> policy -> memo."""
+import os
 import time
 from typing import TypedDict
 
@@ -7,7 +8,8 @@ from langgraph.graph import END, START, StateGraph
 from parsers.bureau import parse_bureau
 from parsers.pdf import classify, open_pdf, tamper_signals, was_ocr
 from parsers.statement import parse_statement
-from pipeline import memo, metrics, policy
+from parsers.income_docs import parse_gst, parse_itr, parse_salary_slip
+from pipeline import memo, metrics, policy, tracing
 from pipeline.categorise import categorise
 
 
@@ -18,6 +20,7 @@ class State(TypedDict, total=False):
     overrides: dict
     statements: dict
     bureau: dict
+    income_docs: list
     rows: list
     metrics: dict
     flags: list
@@ -25,6 +28,7 @@ class State(TypedDict, total=False):
     memo: dict
 
 
+INCOME_PARSERS = {"salary_slip": parse_salary_slip, "itr": parse_itr, "gst_return": parse_gst}
 ZERO = {"calls": 0, "tokens_in": 0, "tokens_out": 0}
 
 
@@ -59,7 +63,7 @@ def build_graph(use_llm, retrieve, steps):
         return {"documents": docs}, ZERO
 
     def parse_docs(s):
-        statements, rows, bureau = {}, [], {}
+        statements, rows, bureau, income_docs = {}, [], {}, []
         for d in s["documents"]:
             pdf = pdf_of(d)
             if d["doc_type"] == "bank_statement":
@@ -69,14 +73,17 @@ def build_graph(use_llm, retrieve, steps):
                 statements[d["doc_id"]] = {**p, "tamper": d["tamper"], "ocr": d.get("ocr", False)}
             elif d["doc_type"] == "bureau_report" and not bureau:
                 bureau = {**parse_bureau(pdf), "doc_id": d["doc_id"]}
-        return {"statements": statements, "rows": rows, "bureau": bureau}, ZERO
+            elif d["doc_type"] in INCOME_PARSERS:
+                income_docs.append({**INCOME_PARSERS[d["doc_type"]](pdf), "doc_type": d["doc_type"], "doc_id": d["doc_id"]})
+        return {"statements": statements, "rows": rows, "bureau": bureau, "income_docs": income_docs}, ZERO
 
     def categorise_rows(s):
         usage = categorise(s["rows"], s["applicant"].get("employer"), use_llm=use_llm)
         return {"rows": s["rows"]}, usage
 
     def compute_metrics(s):
-        m, flags = metrics.compute(s["rows"], s["statements"], s["bureau"], s["applicant"], s.get("overrides"), s["rules"])
+        m, flags = metrics.compute(s["rows"], s["statements"], s["bureau"], s["applicant"], s.get("overrides"), s["rules"],
+                                   s.get("income_docs"))
         return {"metrics": m, "flags": flags}, ZERO
 
     def check_policy(s):
@@ -101,18 +108,25 @@ def build_graph(use_llm, retrieve, steps):
 
 def run_pipeline(documents, applicant, rules=None, overrides=None, use_llm=True, retrieve=None):
     """documents: [{doc_id, path, password?}]. Returns (final state, steps)."""
-    steps = []
-    state = build_graph(use_llm, retrieve, steps).invoke({
-        "documents": documents, "applicant": applicant, "rules": rules or policy.DEFAULT_RULES,
-        "overrides": overrides or {},
-    })
-    return state, steps
+    steps, started, state = [], tracing.now(), {}
+    try:
+        state = build_graph(use_llm, retrieve, steps).invoke({
+            "documents": documents, "applicant": applicant, "rules": rules or policy.DEFAULT_RULES,
+            "overrides": overrides or {},
+        })
+        return state, steps
+    finally:
+        tracing.send("analyze", started, steps, {
+            "llm": use_llm, "documents": [d.get("doc_type") for d in state.get("documents", [])],
+            "income_type": state.get("metrics", {}).get("income_type", {}).get("value"),
+            "flags": [f["code"] for f in state.get("flags", [])], "ok": all(x["ok"] for x in steps) and bool(state)},
+            os.getenv("LLM_MODEL"))
 
 
-def analyse(rows, statements, bureau, applicant, rules, overrides=None, retrieve=None, old_memo=None):
+def analyse(rows, statements, bureau, applicant, rules, overrides=None, retrieve=None, old_memo=None, income_docs=None):
     """Recompute numbers, checks and memo from stored data after an officer edit. No LLM call:
     the previous summary is kept only if it still matches the new numbers."""
-    m, flags = metrics.compute(rows, statements, bureau, applicant, overrides, rules)
+    m, flags = metrics.compute(rows, statements, bureau, applicant, overrides, rules, income_docs)
     checks = policy.check(m, rules, retrieve)
     text, status, problems = None, "not generated", []
     if old_memo and old_memo.get("narrative"):

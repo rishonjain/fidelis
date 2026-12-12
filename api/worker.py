@@ -47,7 +47,7 @@ def process(c, case):
             for d in state["documents"]:
                 c.execute("UPDATE documents SET doc_type = %s, pages = %s WHERE id = %s",
                           (d["doc_type"], d["pages"], d["doc_id"]))
-            result = {k: state[k] for k in ("statements", "bureau", "metrics", "flags", "checks", "memo")}
+            result = {k: state[k] for k in ("statements", "bureau", "income_docs", "metrics", "flags", "checks", "memo")}
             result["documents"] = [{k: d[k] for k in ("doc_id", "doc_type", "pages", "tamper")} for d in state["documents"]]
             c.execute("UPDATE cases SET status = 'ready', result = %s, error = NULL, updated_at = now() WHERE id = %s",
                       (db.J(result), case["id"]))

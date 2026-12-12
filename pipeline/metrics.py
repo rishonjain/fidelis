@@ -65,8 +65,9 @@ def _statement_months(statements):
     return sorted(set(months))
 
 
-def compute(rows, statements, bureau, applicant, overrides=None, rules=None):
-    """rows: categorised transactions with doc_id. statements: {doc_id: parse meta}. Returns (metrics, flags)."""
+def compute(rows, statements, bureau, applicant, overrides=None, rules=None, income_docs=None):
+    """rows: categorised transactions with doc_id. statements: {doc_id: parse meta}.
+    income_docs: parsed salary slips, ITRs and GST returns. Returns (metrics, flags)."""
     overrides = overrides or {}
     m, flags = {}, []
 
@@ -106,6 +107,30 @@ def compute(rows, statements, bureau, applicant, overrides=None, rules=None):
         total_in = sum(_f(r["credit"]) for r in turnover_rows)
         m["cash_share_of_credits"] = {"value": round(cash_in / total_in, 4) if total_in else 0.0,
                                       "refs": _refs([r for r in turnover_rows if r["category"] == "cash_deposit"])}
+
+    # Income documents. An ITR replaces the self-employed estimate (declared income beats a factor); slips and GST
+    # returns only cross-check the bank statement, since the statement is harder to fake than a PDF the applicant made.
+    docs = income_docs or []
+    first_page = lambda d: [{"doc_id": d["doc_id"], "page": 1}]
+    doc_gaps = []  # (message, refs) where a document and the statement disagree
+    itr = next((d for d in docs if d["doc_type"] == "itr" and d.get("total_income")), None)
+    if income_type == "self_employed" and itr:
+        m["monthly_income"] = {"value": round(itr["total_income"] / 12, 2), "refs": first_page(itr),
+                               "detail": {"basis": "itr", "assessment_year": itr.get("assessment_year"),
+                                          "annual_total_income": itr["total_income"],
+                                          "bank_estimate": m["monthly_income"]["value"]}}
+        bank_year = (m["monthly_turnover"]["value"] or 0) * 12
+        if itr.get("turnover") and bank_year and abs(itr["turnover"] - bank_year) > 0.3 * bank_year:
+            doc_gaps.append((f"ITR turnover {itr['turnover']:,.0f} vs about {bank_year:,.0f} a year in business credits",
+                             first_page(itr)))
+    for d in docs:
+        if d["doc_type"] == "gst_return" and d.get("taxable_by_month") and turnover:
+            gst_month, bank_month = statistics.median(d["taxable_by_month"].values()), m["monthly_turnover"]["value"]
+            if bank_month and abs(gst_month - bank_month) > 0.3 * bank_month:
+                doc_gaps.append((f"GST taxable value {gst_month:,.0f} a month vs {bank_month:,.0f} in business credits",
+                                 first_page(d)))
+        if d["doc_type"] == "salary_slip" and d.get("net_pay") and income and abs(d["net_pay"] - income) > 0.1 * income:
+            doc_gaps.append((f"Salary slip net pay {d['net_pay']:,.0f} vs {income:,.0f} median salary credit", first_page(d)))
 
     # Recurring EMIs: same narration (long reference numbers removed) in 2+ different months.
     groups = defaultdict(list)
@@ -190,11 +215,14 @@ def compute(rows, statements, bureau, applicant, overrides=None, rules=None):
     if income_type == "salaried" and salary and employer and not any(employer[0] in r["narration"].upper() for r in salary):
         flag("employer_mismatch", "medium", f"Salary credits do not mention declared employer '{applicant['employer']}'",
              _refs(salary, 3))
-    if income_type == "self_employed":
+    for message, refs in doc_gaps:
+        flag("income_docs_mismatch", "medium", f"Income document and bank statement disagree: {message}", refs)
+    if income_type == "self_employed" and m["monthly_income"]["detail"].get("basis") != "itr":  # an ITR is not an estimate
         pct_f = round(factor * 100)
         flag("income_estimated", "medium",
              f"Self-employed: monthly income is estimated at {pct_f}% of median monthly business credits; "
              "confirm with ITR or GST returns", m["monthly_income"]["refs"][:3])
+    if income_type == "self_employed":
         if not m["income_type"]["detail"]["declared"]:
             flag("income_type_inferred", "low", "No salary credits found, so the applicant was treated as self-employed")
         vals = list(turnover.values())

@@ -46,6 +46,11 @@ def _v(m, k):
 
 def _income_lines(m):
     by_month = m["monthly_income"].get("detail", {}).get("by_month", {})
+    detail = m["monthly_income"].get("detail", {})
+    if detail.get("basis") == "itr":
+        return [f"Self-employed. Monthly income from the ITR (AY {detail.get('assessment_year') or 'n/a'}): "
+                f"{inr(_v(m, 'monthly_income'))}, one-twelfth of total income {inr(detail['annual_total_income'])}",
+                f"Bank-statement estimate for comparison: {inr(detail.get('bank_estimate'))}"]
     if _v(m, "income_type") == "self_employed":
         return ([f"Self-employed. Estimated monthly income: {inr(_v(m, 'monthly_income'))} "
                  f"({pct(_v(m, 'income_factor'))} of median monthly business credits, {inr(_v(m, 'monthly_turnover'))})",

@@ -185,3 +185,84 @@ def test_self_employed_uses_stricter_foir_limit_and_memo_may_quote_the_factor():
     m["income_type"]["value"] = "salaried"
     assert [x for x in check(m, DEFAULT_RULES) if x["rule"] == "max_foir"][0]["status"] == "pass"
     assert memo.verify("Income is estimated at 30% of business credits.", m, [c]) == []
+
+
+def _pdf(lines):
+    import fitz
+    doc = fitz.open()
+    page = doc.new_page()
+    for i, line in enumerate(lines):
+        page.insert_text((40, 50 + 14 * i), line, fontsize=9)
+    return fitz.open("pdf", doc.tobytes())
+
+
+def test_income_documents_are_classified_and_parsed():
+    from parsers.income_docs import parse_gst, parse_itr, parse_salary_slip
+    from parsers.pdf import classify
+    slip = _pdf(["SALARY SLIP", "Employee Name: Priya Sharma", "Employer: Infosys Ltd",
+                 "Pay slip for the month of October 2026", "Gross Earnings: Rs 92,000.00", "Net Pay: Rs 78,450.00"])
+    itr = _pdf(["INDIAN INCOME TAX RETURN ACKNOWLEDGEMENT", "Form ITR-4", "Assessment Year: 2026-27",
+                "Name: Aditya Reddy", "Gross Total Income: 9,10,000", "Total Income: 8,40,000",
+                "Gross Turnover: 25,00,000"])
+    gst = _pdf(["FORM GSTR-3B summary", "GSTIN: 36ABCDE1234F1Z5", "Legal Name: Reddy Enterprises",
+                "Apr 2026   2,05,000.00", "May 2026   1,98,500.00", "Jun 2026   2,12,000.00"])
+    assert [classify(d) for d in (slip, itr, gst)] == ["salary_slip", "itr", "gst_return"]
+    assert parse_salary_slip(slip) == {"employee": "Priya Sharma", "employer": "Infosys Ltd", "month": "2026-10",
+                                       "gross_pay": 92000.0, "net_pay": 78450.0}
+    i = parse_itr(itr)
+    assert (i["form"], i["assessment_year"], i["gross_total_income"], i["total_income"], i["turnover"]) == \
+        ("ITR-4", "2026-27", 910000.0, 840000.0, 2500000.0)
+    g = parse_gst(gst)
+    assert g["gstin"] == "36ABCDE1234F1Z5"
+    assert g["taxable_by_month"] == {"2026-04": 205000.0, "2026-05": 198500.0, "2026-06": 212000.0}
+
+
+def test_itr_replaces_the_estimate_and_gaps_are_flagged():
+    from pipeline.metrics import compute
+    rows = _se_rows([(mo, "NEFT-ACME LTD-INVOICE 4411", 100000.0) for mo in (1, 2, 3)])
+    st = {1: {"period": ["2026-01-01", "2026-03-31"], "opening_balance": 0}}
+    se = {"name": "A", "proposed_emi": 0, "income_type": "self_employed"}
+    itr = {"doc_type": "itr", "doc_id": 2, "total_income": 600000.0, "turnover": 1200000.0, "assessment_year": "2026-27"}
+    m, flags = compute(rows, st, {}, se, None, None, [itr])
+    codes = {f["code"] for f in flags}
+    assert m["monthly_income"]["value"] == 50000.0 and m["monthly_income"]["detail"]["basis"] == "itr"
+    assert "income_estimated" not in codes and "income_docs_mismatch" not in codes  # 12 x 1 lakh matches the ITR
+    gst = {"doc_type": "gst_return", "doc_id": 3, "taxable_by_month": {"2026-01": 40000.0, "2026-02": 42000.0}}
+    m, flags = compute(rows, st, {}, se, None, None, [gst])
+    codes = {f["code"] for f in flags}
+    assert "income_estimated" in codes and "income_docs_mismatch" in codes  # GST says 41k a month, bank says 1 lakh
+    slip = {"doc_type": "salary_slip", "doc_id": 4, "net_pay": 90000.0}
+    sal = _se_rows([(mo, "NEFT-SALARY-INFOSYS LTD", 60000.0) for mo in (1, 2, 3)])
+    m, flags = compute(sal, st, {}, {"name": "A", "proposed_emi": 0}, None, None, [slip])
+    assert [f["refs"] for f in flags if f["code"] == "income_docs_mismatch"] == [[{"doc_id": 4, "page": 1}]]
+
+
+def test_bureau_account_blocks_from_each_bureau():
+    from parsers.bureau import parse_bureau
+    from parsers.pdf import classify
+    report = _pdf(["EXPERIAN CREDIT REPORT", "Consumer Name: Aditya Reddy", "Experian Credit Score: 742",
+                   "Total Enquiries (last 6 months): 2",
+                   "Account Type: Personal Loan", "Member Name: HDFC Bank", "Account Status: Open",
+                   "EMI Amount: Rs 12,900", "Payment History (last 12 months): 000|000|030|STD|XXX",
+                   "Account Type: Credit Card", "Member Name: SBI Card", "Account Status: Closed",
+                   "Instalment Amount: 0", "Days Past Due: 0"])
+    assert classify(report) == "bureau_report"
+    b = parse_bureau(report)
+    assert (b["bureau"], b["name"], b["score"], b["enquiries_6m"]) == ("Experian", "Aditya Reddy", 742, 2)
+    assert [(a["type"], a["lender"], a["status"], a["emi"], a["dpd"]) for a in b["accounts"]] == [
+        ("Personal Loan", "HDFC Bank", "Active", 12900.0, 30), ("Credit Card", "SBI Card", "Closed", 0.0, 0)]
+
+
+def test_langfuse_trace_is_off_without_keys_and_carries_no_pii(monkeypatch):
+    from datetime import datetime, timezone
+    from pipeline import tracing
+    monkeypatch.delenv("LANGFUSE_PUBLIC_KEY", raising=False)
+    assert not tracing.enabled()
+    steps = [{"step": "parse", "ms": 120, "tokens_in": 0, "tokens_out": 0, "calls": 0, "ok": True, "error": None},
+             {"step": "memo", "ms": 900, "tokens_in": 800, "tokens_out": 120, "calls": 1, "ok": True, "error": None}]
+    p = tracing.payload("analyze", datetime(2026, 12, 1, tzinfo=timezone.utc), steps, {"flags": ["cash_heavy"]}, "m")
+    trace, parse, gen = p["batch"]
+    assert [e["type"] for e in p["batch"]] == ["trace-create", "span-create", "generation-create"]
+    assert parse["body"]["endTime"] == gen["body"]["startTime"] == "2026-12-01T00:00:00.120000Z"
+    assert gen["body"]["usage"] == {"input": 800, "output": 120, "unit": "TOKENS"}
+    assert {gen["body"]["traceId"], parse["body"]["traceId"]} == {trace["body"]["id"]}
