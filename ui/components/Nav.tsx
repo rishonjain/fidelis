@@ -3,14 +3,14 @@ import Logo from "./Logo";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { api, STATIC } from "@/lib/api";
+import { api, peek, STATIC } from "@/lib/api";
 import { Pill } from "@/components/ui";
 
 const LINKS = [["/", "Product"], ["/try", "Try it"], ["/cases", "Demo"], ["/how-it-works", "How it works"], ["/evals", "Evals"], ["/admin", "Monitoring"]];
 
 export default function Nav() {
   const path = usePathname();
-  const [stats, setStats] = useState<{ llm: boolean; demo: boolean } | null>(null);
+  const [stats, setStats] = useState<{ llm: boolean; demo: boolean } | null>(() => peek("/stats") ?? null);
   useEffect(() => { api("/stats").then(setStats).catch(() => {}); }, []);
   const active = (href: string) => (href === "/" ? path === "/" : path.startsWith(href));
 

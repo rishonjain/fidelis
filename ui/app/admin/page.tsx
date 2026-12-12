@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { api, pct, STATIC, when } from "@/lib/api";
+import { api, pct, peek, STATIC, when } from "@/lib/api";
 import { useScrollReveal, Words } from "@/components/motion";
 
 const RULE_LABELS: Record<string, string> = {
@@ -16,7 +16,7 @@ const RULE_LABELS: Record<string, string> = {
 };
 
 export default function Admin() {
-  const [m, setM] = useState<any>(null);
+  const [m, setM] = useState<any>(() => peek("/admin/metrics") ?? null);
   const [error, setError] = useState("");
   useEffect(() => { api("/admin/metrics").then(setM).catch((e) => setError(e.message)); }, []);
   useScrollReveal(".stack > .card", ".metric", { ready: !!m, base: 150 });
@@ -77,7 +77,7 @@ function Metrics({ m }: any) {
 }
 
 function PolicyEditor() {
-  const [p, setP] = useState<any>(null);
+  const [p, setP] = useState<any>(() => peek("/admin/policy") ?? null);
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
   const load = useCallback(() => api("/admin/policy").then(setP), []);
@@ -118,7 +118,7 @@ function PolicyEditor() {
 }
 
 function Users() {
-  const [users, setUsers] = useState<any[]>([]);
+  const [users, setUsers] = useState<any[]>(() => peek("/admin/users") ?? []);
   const [form, setForm] = useState({ email: "", password: "", role: "officer" });
   const [err, setErr] = useState("");
   const load = useCallback(() => api("/admin/users").then(setUsers), []);

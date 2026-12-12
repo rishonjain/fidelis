@@ -2,11 +2,13 @@
 import json
 import logging
 import os
+import threading
 from pathlib import Path
 
 import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
+from psycopg_pool import ConnectionPool
 
 from api.auth import hash_pw
 from pipeline import llm
@@ -18,9 +20,27 @@ DATA_DIR = Path(os.getenv("DATA_DIR", "data/app"))
 log = logging.getLogger(__name__)
 
 
+_pool = None
+_pool_lock = threading.Lock()
+
+
 def connect():
-    # shortcut: one connection per request; add psycopg_pool when there are many concurrent officers.
-    return psycopg.connect(DSN, row_factory=dict_row, autocommit=True)
+    """A pooled connection, used as `with connect() as c:`. A new connection costs several network round trips
+    (TCP, TLS, login), seconds when the database is in another region, so connections are kept and reused.
+    A connection the server closed while idle (Neon suspends idle compute) is dropped and replaced on checkout."""
+    global _pool
+    if _pool is None:
+        with _pool_lock:
+            if _pool is None:
+                _pool = ConnectionPool(DSN, min_size=1, max_size=6, max_lifetime=1800, check=ConnectionPool.check_connection,
+                                       kwargs={"row_factory": dict_row, "autocommit": True}, open=True)
+    return _pool.connection()
+
+
+def close():
+    """Close the pool at shutdown so the process exits at once instead of waiting for its worker threads."""
+    if _pool is not None:
+        _pool.close()
 
 
 def local_path(c, d):

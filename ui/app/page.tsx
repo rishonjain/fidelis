@@ -2,7 +2,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { api, caseState } from "@/lib/api";
+import { api, caseState, peek } from "@/lib/api";
 import { CountUp, Pill } from "@/components/ui";
 import { MemoCard } from "@/components/MemoCard";
 import { Marquee, useScrollProgress, useScrollReveal, Words } from "@/components/motion";
@@ -66,7 +66,7 @@ const STEPS = [
 ];
 
 export default function Product() {
-  const [stats, setStats] = useState<any>(null);
+  const [stats, setStats] = useState<any>(() => peek("/stats") ?? null);
   const [file, setFile] = useState<any>(null);
   const [aud, setAud] = useState(0);
   const steps = useRef<HTMLOListElement>(null);
