@@ -41,7 +41,8 @@ def seed(c, n=30, seed_value=2026):
                                (case["id"], name)).fetchone()["id"]
             dst = folder / f"{doc_id}.pdf"
             pages = save_unlocked(str(src / cid / name), str(dst), pw)
-            c.execute("UPDATE documents SET path = %s, pages = %s WHERE id = %s", (str(dst), pages, doc_id))
+            c.execute("UPDATE documents SET path = %s, pages = %s, content = %s WHERE id = %s",
+                      (str(dst), pages, dst.read_bytes(), doc_id))
         db.audit(c, case["id"], demo["id"], "created", {"files": ["statement.pdf", "bureau.pdf"], "source": "demo seed"})
         process(c, case)
         created.append(case["id"])

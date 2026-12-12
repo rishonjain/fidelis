@@ -96,3 +96,6 @@ CREATE TABLE IF NOT EXISTS policy_chunks (
 
 -- how the applicant earns: salaried, self_employed, or null to read it from the statement
 ALTER TABLE cases ADD COLUMN IF NOT EXISTS income_type text CHECK (income_type IN ('salaried', 'self_employed'));
+
+-- The PDF itself, so a host whose disk is wiped on restart (Render's free plan) can rewrite the file.
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS content bytea;

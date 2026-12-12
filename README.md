@@ -118,6 +118,27 @@ the memory for a 7B one. Free VMs change often (Oracle's Always Free needs a car
 2 OCPU / 12 GB in 2026), so check current limits. The CI `deploy-vm` job is manual (Actions tab) and needs
 `DEPLOY_HOST`, `DEPLOY_USER` and `DEPLOY_SSH_KEY` secrets.
 
+**Full stack on Render + Neon (free, no card):** `render.yaml` defines two free Render web services, `fidelis-api`
+and `fidelis-ui`. The database is Neon's free Postgres, which is permanent and has pgvector; Render's own free
+Postgres is deleted after 30 days. The free plan shapes three choices:
+- Render's free disk is wiped on every restart, so each uploaded PDF is also stored in Postgres (`documents.content`)
+  and rewritten to disk when a page is first asked for.
+- There are no free background workers, so `RUN_WORKER=1` runs the job queue in a thread of the API process.
+- Free services sleep after 15 minutes idle; the first request after that takes about a minute. The queue stops
+  while the API sleeps and carries on when it wakes.
+
+1. Neon: create a project, then copy the **direct** connection string (not the pooled one, which can break the
+   driver's prepared statements). It includes `sslmode=require`.
+2. Render: New > Blueprint, pick this repository. When asked, paste the Neon string as `DATABASE_URL`, and the model
+   id and key (`LLM_MODEL`, `LLM_API_KEY`) if you want written summaries. Leave the Langfuse keys empty or add them.
+3. If Render gives the API an address other than `https://fidelis-api.onrender.com`, set `API_URL` on `fidelis-ui`
+   to it and redeploy the UI (the address is built into the UI).
+4. Open the `fidelis-ui` address. The first start creates the tables and seeds 30 synthetic cases, which takes a
+   few minutes.
+
+Policy quotes use keyword search here: vector search needs an embedding model, and embeddings come only from a local
+Ollama. Demo mode has no login, so anyone with the link can upload, decide and reset; use synthetic files only.
+
 ## Tracing
 
 Set `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` (and `LANGFUSE_HOST` if not Langfuse Cloud EU) and every analysis
