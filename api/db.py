@@ -13,7 +13,7 @@ from pipeline import llm
 from pipeline.graph import analyse
 from pipeline.policy import DEFAULT_RULES
 
-DSN = os.getenv("DATABASE_URL", "postgresql://underwrite:change-me@localhost:5432/underwrite")
+DSN = os.getenv("DATABASE_URL", "postgresql://underwrite:change-me@localhost:5432/underwrite").strip()  # pasted values often carry a newline
 DATA_DIR = Path(os.getenv("DATA_DIR", "data/app"))
 log = logging.getLogger(__name__)
 
