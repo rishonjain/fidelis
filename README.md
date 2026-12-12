@@ -3,6 +3,8 @@
 # Fidelis: AI pre-underwriting for Indian consumer loans
 
 **Live showcase (read-only, synthetic data): https://fidelis-lilac.vercel.app**
+**Full app on Render + Neon (uploads, decisions, live monitoring; synthetic data only): https://fidelis-ui.onrender.com**
+(free plan: the first visit after 15 idle minutes takes about a minute)
 
 Prepares consumer loan files for credit officers at small NBFCs, MFIs and co-operative banks.
 It reads bank statements and the bureau report, computes income (salaried, or estimated for self-employed borrowers),
@@ -129,10 +131,12 @@ Postgres is deleted after 30 days. The free plan shapes three choices:
 
 1. Neon: create a project, then copy the **direct** connection string (not the pooled one, which can break the
    driver's prepared statements). It includes `sslmode=require`.
-2. Render: New > Blueprint, pick this repository. When asked, paste the Neon string as `DATABASE_URL`, and the model
-   id and key (`LLM_MODEL`, `LLM_API_KEY`) if you want written summaries. Leave the Langfuse keys empty or add them.
-3. If Render gives the API an address other than `https://fidelis-api.onrender.com`, set `API_URL` on `fidelis-ui`
-   to it and redeploy the UI (the address is built into the UI).
+2. Render: New > Blueprint, pick this repository. When asked, paste the Neon string as `DATABASE_URL` with no line
+   break after it, and the model id and key (`LLM_MODEL`, `LLM_API_KEY`) if you want written summaries. Leave the
+   Langfuse keys empty or add them. Leave `API_URL` empty for now if you don't know the API's address yet.
+3. Copy the API's address from the `fidelis-api` page (Render adds a suffix when a name is taken, so it may not be
+   `fidelis-api.onrender.com`). Set it as `API_URL` on `fidelis-ui`, with no trailing slash, then redeploy the UI with
+   the build cache cleared: the address is built into the UI. Check that `<ui address>/api/health` returns `ok`.
 4. Open the `fidelis-ui` address. The first start creates the tables and seeds 30 synthetic cases, which takes a
    few minutes.
 
@@ -170,9 +174,10 @@ Admin page. On Vercel, add both keys to the production environment.
 - Self-employed income is an estimate: a policy share (default 30%) of the median monthly business credits, with a
   stricter FOIR limit (45%), used when no ITR is uploaded. The 30% factor is a placeholder each lender should set. Business credits are told apart from loans, refunds and own-account
   transfers by narration rules, so unusual narrations can slip in or out.
-- The hosted site is the static UI plus one Python function, and its Monitoring page is a recorded snapshot. With
-  Langfuse keys set on the function, every Try it run is traced live in Langfuse (see Tracing). RAG (pgvector policy
-  quotes) and the Monitoring page over real traffic need the full stack, which is not deployed to a cloud.
+- The Vercel showcase is the static UI plus one Python function, and its Monitoring page is a recorded snapshot. The
+  full app runs on Render + Neon with live monitoring, but on free plans: it sleeps after 15 idle minutes, has 512 MB
+  of memory (large OCR scans are untested there), and demo mode has no login. Its policy quotes use keyword search,
+  because vector search needs an embedding model and embeddings come only from a local Ollama.
 - The real-statement run (`python -m evals.real`) has not been done yet; results will go in `WHAT_BROKE.md`.
 - Before real borrower data: an NDA, a data-processing agreement, and a check of current RBI digital-lending and DPDP requirements.
 

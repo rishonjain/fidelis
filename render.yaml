@@ -40,7 +40,9 @@ services:
     dockerfilePath: ./ui/Dockerfile
     dockerContext: ./ui
     envVars:
-      # The API's public address (free services can't reach each other privately). Render passes environment
-      # variables to Docker builds as build arguments; change this if Render gives the API a different address.
+      # The API's public address, e.g. https://fidelis-api-xxxx.onrender.com, no trailing slash. Free services can't
+      # reach each other privately, and Render adds a suffix when a name is taken, so it is entered, not assumed: a
+      # guessed fidelis-api.onrender.com belonged to someone else's app. Render passes environment variables to Docker
+      # builds as build arguments, so after changing it, redeploy the UI with the build cache cleared.
       - key: API_URL
-        value: https://fidelis-api.onrender.com
+        sync: false

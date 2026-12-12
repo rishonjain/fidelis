@@ -91,6 +91,20 @@ Add to it whenever something breaks. The section at the bottom is for the first 
 - **TypeScript build error: `pending` possibly null** in the transactions table. Fixed with an explicit check.
 - **Docker daemon not running** when I first tried to bring the stack up. Started Docker Desktop.
 
+**The Render UI was sending its API calls to a stranger's app.**
+- *Saw:* the Render UI loaded, but `/api/health` returned FastAPI's "Not Found". `fidelis-api.onrender.com/openapi.json`
+  listed one path, `/extraer_datos`: not this app.
+- *Why:* `render.yaml` hard-coded `API_URL=https://fidelis-api.onrender.com`, assuming the service name would be its
+  address. The name was taken, so Render gave the API a suffixed address, and the UI proxied every `/api` request,
+  uploads included, to someone else's service.
+- *Fix:* `API_URL` is now entered when the Blueprint is created (`sync: false`), not assumed, and the setup steps say
+  to check `<ui address>/api/health` before using the site. Nothing was uploaded before it was caught.
+- *Lesson:* never assume a public address from a name. Check that the thing answering is yours.
+
+**The API would not start on Render: `invalid sslmode value: "require\n"`.**
+- *Why:* the Neon connection string was pasted into Render with a trailing newline (my clipboard command kept it).
+- *Fix:* the value was pasted again, and `api/db.py` now strips whitespace from `DATABASE_URL`.
+
 ## Known gaps (not yet broken in the wild)
 
 - Scanned statements are read with Tesseract (English only). Tested on rasterised statements, not on real phone
