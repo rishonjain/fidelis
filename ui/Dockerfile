@@ -14,6 +14,7 @@ ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
 COPY --from=build /ui/package.json /ui/package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund
 COPY --from=build /ui/.next .next
+COPY --from=build /ui/public public
 COPY --from=build /ui/next.config.mjs ./
 USER node
 EXPOSE 3000
